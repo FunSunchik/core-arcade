@@ -1,3 +1,6 @@
-// Keep the schema entrypoint present so models can define tables and run
-// `npx drizzle-kit push` without bootstrapping Drizzle config first.
-export {};
+import { pgTable, text } from "drizzle-orm/pg-core";
+
+export const kvStore = pgTable("kv_store", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+});
