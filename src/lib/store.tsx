@@ -156,7 +156,6 @@ interface Pending {
   code: string;
   expires: number;
 }
-
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [games, setGames] = useState<Game[]>(GAMES_LIST);
@@ -180,42 +179,70 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const pending = useRef<Pending | null>(null);
 
-  // ---------- загрузка ----------
+  // ---------- загрузка из общей базы ----------
   useEffect(() => {
-    const stored = read<Game[] | null>(K.games, null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setGames(stored ?? GAMES_LIST);
-    setUsers(read<User[]>(K.users, []));
-    setSessionId(read<string | null>(K.session, null));
-    setReviews(read<Review[]>(K.reviews, []));
-    setIdeas(read<Idea[]>(K.ideas, []));
-    setBundles(read<Bundle[]>(K.bundles, []));
-    setEmailjs(read<EmailJsSettings>(K.emailjs, { publicKey: "", serviceId: "", templateId: "" }));
-    setIsAdmin(read<boolean>(K.admin, false, sessionStorage));
-    setReady(true);
+    let active = true;
+    async function loadAll() {
+      const localGames = read<Game[] | null>(K.games, null);
+      const localUsers = read<User[]>(K.users, []);
+      const localReviews = read<Review[]>(K.reviews, []);
+      const localIdeas = read<Idea[]>(K.ideas, []);
+      const localBundles = read<Bundle[]>(K.bundles, []);
+      const localEmailjs = read<EmailJsSettings>(K.emailjs, { publicKey: "", serviceId: "", templateId: "" });
+
+      setGames(localGames ?? GAMES_LIST);
+      setUsers(localUsers);
+      setSessionId(read<string | null>(K.session, null));
+      setReviews(localReviews);
+      setIdeas(localIdeas);
+      setBundles(localBundles);
+      setEmailjs(localEmailjs);
+      setIsAdmin(read<boolean>(K.admin, false, sessionStorage));
+
+      try {
+        const res = await fetch("/api/sync", { cache: "no-store" });
+        const json = await res.json();
+        if (active && json?.ok && json.data) {
+          const d = json.data;
+          if (Array.isArray(d[K.games])) setGames(d[K.games]);
+          if (Array.isArray(d[K.users])) setUsers(d[K.users]);
+          if (Array.isArray(d[K.reviews])) setReviews(d[K.reviews]);
+          if (Array.isArray(d[K.ideas])) setIdeas(d[K.ideas]);
+          if (Array.isArray(d[K.bundles])) setBundles(d[K.bundles]);
+          if (d[K.emailjs]) setEmailjs(d[K.emailjs]);
+        }
+      } catch {
+        /* fallback to local */
+      }
+      if (active) setReady(true);
+    }
+    loadAll();
+    return () => { active = false; };
   }, []);
 
-  // ---------- сохранение ----------
+  // ---------- сохранение в общую базу и localStorage ----------
   const toastRef = useRef<(t: Omit<Toast, "id">, ttl?: number) => void>(() => {});
-  function persist(key: string, value: unknown) {
+  function persist(key: string, value: unknown, syncCloud = true) {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {
-      toastRef.current({
-        kind: "error",
-        title: "Хранилище переполнено",
-        text: "Не удалось сохранить данные в браузере. Используйте обложки меньшего размера или ссылки на изображения.",
-      });
+      /* ignore local quota */
+    }
+    if (syncCloud) {
+      fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key, value }),
+      }).catch(() => {});
     }
   }
-  useEffect(() => { if (ready) persist(K.games, games); }, [games, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.users, users); }, [users, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.session, sessionId); }, [sessionId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.reviews, reviews); }, [reviews, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.ideas, ideas); }, [ideas, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.bundles, bundles); }, [bundles, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.emailjs, emailjs); }, [emailjs, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  useEffect(() => { if (ready) persist(K.games, games, true); }, [games, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.users, users, true); }, [users, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.session, sessionId, false); }, [sessionId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.reviews, reviews, true); }, [reviews, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.ideas, ideas, true); }, [ideas, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.bundles, bundles, true); }, [bundles, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.emailjs, emailjs, true); }, [emailjs, ready]); // eslint-disable-line react-hooks/exhaustive-deps
   const currentUser = users.find((u) => u.id === sessionId) ?? null;
   const currentUserId = currentUser?.id ?? null;
 
@@ -291,7 +318,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const { publicKey, serviceId, templateId } = emailjs;
     if (publicKey && serviceId && templateId) {
       try {
-        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
+        const res = await fetch("https://emailjs.com", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -305,7 +332,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               name: p.nickname,
               code: p.code,
               passcode: p.code,
-              message: `Ваш код подтверждения CoreArcade: ${p.code}`,
+              message: Ваш код подтверждения CoreArcade: ${p.code},
             },
           }),
         });
@@ -313,7 +340,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           pushToast({
             kind: "success",
             title: "Письмо отправлено",
-            text: `Код подтверждения отправлен на ${p.email}. Проверьте входящие и папку «Спам».`,
+            text: Код подтверждения отправлен на ${p.email}. Проверьте входящие и папку «Спам».,
           });
           return { ok: true };
         }
@@ -321,7 +348,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         pushToast({
           kind: "error",
           title: "EmailJS не принял запрос",
-          text: `${msg || res.status}. Показываем код на экране.`,
+          text: ${msg || res.status}. Показываем код на экране.,
         });
       } catch {
         pushToast({ kind: "error", title: "Не удалось связаться с EmailJS", text: "Показываем код на экране." });
@@ -329,14 +356,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     pushToast({
       kind: "mail",
-      title: `Входящее письмо на ${p.email}`,
-      text: `Ваш код подтверждения —`,
+      title: Входящее письмо на ${p.email},
+      text: Ваш код подтверждения —,
       code: p.code,
     });
     return { ok: true };
   }
-
-  async function startRegistration(nickname: string, email: string, password: string): Promise<Result> {
+async function startRegistration(nickname: string, email: string, password: string): Promise<Result> {
     const nick = nickname.trim();
     const mail = email.trim().toLowerCase();
     if (nick.length < 2 || nick.length > 24) return { ok: false, error: "Никнейм должен содержать от 2 до 24 символов." };
@@ -381,7 +407,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setUsers((prev) => [...prev, user]);
     setSessionId(user.id);
     pending.current = null;
-    pushToast({ kind: "success", title: "Аккаунт активирован", text: `Добро пожаловать в CoreArcade, ${user.nickname}!` });
+    pushToast({ kind: "success", title: "Аккаунт активирован", text: Добро пожаловать в CoreArcade, ${user.nickname}! });
     return { ok: true };
   }
 
@@ -392,7 +418,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const h = await hashPassword(password);
     if (h !== u.passHash) return { ok: false, error: "Неверный пароль." };
     setSessionId(u.id);
-    pushToast({ kind: "success", title: "С возвращением!", text: `Вы вошли как ${u.nickname}.` });
+    pushToast({ kind: "success", title: "С возвращением!", text: Вы вошли как ${u.nickname}. });
     return { ok: true };
   }
 
@@ -433,8 +459,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!currentUserId) return;
     setUsers((prev) => prev.map((u) => (u.id === currentUserId ? fn(u) : u)));
   }
-
-  function startPlay(game: Game) {
+function startPlay(game: Game) {
     if (!game.playUrl) {
       pushToast({ kind: "error", title: "Ссылка не задана", text: "Для этой игры администратор ещё не указал ссылку на запуск." });
       return;
@@ -449,7 +474,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       return;
     }
     setPlaying((p) => (p.some((s) => s.gameId === game.id) ? p : [...p, { gameId: game.id, since: Date.now() }]));
-    pushToast({ kind: "info", title: "Таймер запущен", text: `Учёт времени в «${game.title}» включён.` });
+    pushToast({ kind: "info", title: "Таймер запущен", text: Учёт времени в «${game.title}» включён. });
   }
   function stopPlay(gameId: string) {
     setPlaying((p) => p.filter((s) => s.gameId !== gameId));
@@ -481,7 +506,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!rs.length) return { avg: null, count: 0 };
     const avg = rs.reduce((s, r) => s + r.stars, 0) / rs.length;
     return { avg, count: rs.length };
-  }
+}
 
   function addReview(gameId: string, stars: number, text: string): Result {
     if (!currentUser) return { ok: false, error: "Войдите в аккаунт, чтобы оставить отзыв." };
