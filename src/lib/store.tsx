@@ -407,7 +407,7 @@ async function startRegistration(nickname: string, email: string, password: stri
     setUsers((prev) => [...prev, user]);
     setSessionId(user.id);
     pending.current = null;
-    pushToast`({ kind: "success", title: "Аккаунт активирован", text: Добро пожаловать в CoreArcade, ${user.nickname}! })`;
+    pushToast({ kind: "success", title: "Аккаунт активирован", text: Добро пожаловать в CoreArcade, ${user.nickname}! });
     return { ok: true };
   }
 
@@ -418,7 +418,7 @@ async function startRegistration(nickname: string, email: string, password: stri
     const h = await hashPassword(password);
     if (h !== u.passHash) return { ok: false, error: "Неверный пароль." };
     setSessionId(u.id);
-    pushToast`({ kind: "success", title: "С возвращением!", text: Вы вошли как ${u.nickname}. })`;
+    pushToast({ kind: "success", title: "С возвращением!", text: Вы вошли как ${u.nickname}. });
     return { ok: true };
   }
 
@@ -474,7 +474,7 @@ function startPlay(game: Game) {
       return;
     }
     setPlaying((p) => (p.some((s) => s.gameId === game.id) ? p : [...p, { gameId: game.id, since: Date.now() }]));
-    pushToast`({ kind: "info", title: "Таймер запущен", text: Учёт времени в «${game.title}» включён. })`;
+    pushToast({ kind: "info", title: "Таймер запущен", text: Учёт времени в «${game.title}» включён. });
   }
   function stopPlay(gameId: string) {
     setPlaying((p) => p.filter((s) => s.gameId !== gameId));
