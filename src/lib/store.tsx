@@ -332,7 +332,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
               name: p.nickname,
               code: p.code,
               passcode: p.code,
-              message: Ваш код подтверждения CoreArcade: ${p.code},
+              message: `Ваш код подтверждения CoreArcade: ${p.code}`,
             },
           }),
         });
@@ -356,8 +356,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     pushToast({
       kind: "mail",
-      title: Входящее письмо на ${p.email},
-      text: Ваш код подтверждения —,
+      title: `Входящее письмо на ${p.email}`,
+      text: `Ваш код подтверждения —`,
       code: p.code,
     });
     return { ok: true };
