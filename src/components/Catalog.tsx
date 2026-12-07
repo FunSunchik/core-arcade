@@ -548,36 +548,6 @@ export function AdminEmptyActions() {
   );
 }
 
-export function ProfileModal() {
-  const { profileOpen, setProfileOpen, currentUser, games, reviews, ideas, bundles, logout, openGame } = useStore();
-  if (!profileOpen || !currentUser) return null;
-
-  const totalSec = Object.values(currentUser.playtime).reduce((s, x) => s + x, 0);
-  const myReviews = reviews.filter((r) => r.userId === currentUser.id).length;
-  const unlocked = ACHIEVEMENTS.filter((a) => a.check({ user: currentUser, games, reviews, ideas, bundles }));
-  const unlockedIds = new Set(unlocked.map((a) => a.id));
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setProfileOpen(false); }}>
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-sky to-amber text-lg font-black text-[#0b132b]">{currentUser.nickname.slice(0, 1).toUpperCase()}</span>
-            <div>
-              <h2 className="text-xl font-extrabold text-white">{currentUser.nickname}</h2>
-              <p className="text-xs text-muted">{currentUser.email}</p>
-            </div>
-          </div>
-          <button type="button" onClick={() => setProfileOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
-        </div>
-
-        <div className="mt-4 grid grid-cols-4 gap-2 text-center">
-          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-white">{currentUser.library.length}</div><div className="text-[11px] text-muted">Игр</div></div>
-          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-sky">{formatMinutes(totalSec)} мин</div><div className="text-[11px] text-muted">Наиграно</div></div>
-          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-amber">{myReviews}</div><div className="text-[11px] text-muted">{plural(myReviews, "Отзыв", "Отзыва", "Отзывов")}</div></div>
-          <div className="rounded-xl border border-amber/30 bg-amber/10 p-2.5"><div className="text-base font-extrabold text-amber">{unlocked.length}/15</div><div className="text-[11px] text-muted">Ачивок</div></div>
-        </div>
-
         export function GameGrid({ items, games, showMinutes }: { items?: Game[]; games?: Game[]; showMinutes?: boolean }) {
   const { openGame, getRating, secondsPlayed } = useStore();
   const list = games ?? items ?? [];
