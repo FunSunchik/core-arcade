@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
+import { Cover, Stars } from "./ui";
 import { ERAS, STUDIOS, THEMES, plural, type Game } from "@/lib/types";
 import { Arkie } from "./Arkie";
 
@@ -547,46 +548,69 @@ export function AdminEmptyActions() {
   );
 }
 
-export function GameGrid({ items }: { items: Game[] }) {
-  const { openGame, getRating } = useStore();
+export function ProfileModal() {
+  const { profileOpen, setProfileOpen, currentUser, games, reviews, ideas, bundles, logout, openGame } = useStore();
+  if (!profileOpen || !currentUser) return null;
+
+  const totalSec = Object.values(currentUser.playtime).reduce((s, x) => s + x, 0);
+  const myReviews = reviews.filter((r) => r.userId === currentUser.id).length;
+  const unlocked = ACHIEVEMENTS.filter((a) => a.check({ user: currentUser, games, reviews, ideas, bundles }));
+  const unlockedIds = new Set(unlocked.map((a) => a.id));
+
   return (
-    <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((g) => {
-        const rating = getRating(g.id);
-        return (
-          <article
-            key={g.id}
-            onClick={() => openGame(g.id)}
-            className="group cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#121933]/80 transition hover:-translate-y-1 hover:border-sky/40 hover:shadow-xl"
-          >
-            <div className="relative h-44 w-full overflow-hidden bg-[#0b132b]">
-              <Cover src={g.cover} title={g.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-              <span className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-[#0b132b]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-md">
-                {g.version || "v1.0"}
-              </span>
-              {g.isFan && (
-                <span className="absolute right-2.5 top-2.5 rounded-full bg-amber/90 px-2.5 py-0.5 text-[10px] font-extrabold text-[#0b132b]">
-                  Фан-проект
-                </span>
-              )}
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setProfileOpen(false); }}>
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-sky to-amber text-lg font-black text-[#0b132b]">{currentUser.nickname.slice(0, 1).toUpperCase()}</span>
+            <div>
+              <h2 className="text-xl font-extrabold text-white">{currentUser.nickname}</h2>
+              <p className="text-xs text-muted">{currentUser.email}</p>
             </div>
-            <div className="p-4">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                <span>{g.studio}</span>
-                <span>{g.genre} • {g.year}</span>
+          </div>
+          <button type="button" onClick={() => setProfileOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-white">{currentUser.library.length}</div><div className="text-[11px] text-muted">Игр</div></div>
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-sky">{formatMinutes(totalSec)} мин</div><div className="text-[11px] text-muted">Наиграно</div></div>
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-amber">{myReviews}</div><div className="text-[11px] text-muted">{plural(myReviews, "Отзыв", "Отзыва", "Отзывов")}</div></div>
+          <div className="rounded-xl border border-amber/30 bg-amber/10 p-2.5"><div className="text-base font-extrabold text-amber">{unlocked.length}/15</div><div className="text-[11px] text-muted">Ачивок</div></div>
+        </div>
+
+        <div className="mt-5 flex items-center gap-2">
+          <Arkie mood={unlocked.length >= 5 ? "stars" : "happy"} size={34} />
+          <h3 className="text-sm font-extrabold text-white">Достижения CoreArcade ({unlocked.length} из 15)</h3>
+        </div>
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {ACHIEVEMENTS.map((ach) => {
+            const done = unlockedIds.has(ach.id);
+            return (
+              <div key={ach.id} className={rounded-xl border p-2.5 ${done ? "border-amber/40 bg-amber/15" : "border-white/10 bg-[#0b132b]/60 opacity-55"}}>
+                <div className="text-xs font-extrabold text-white">{done ? ach.icon : "🔒"} {ach.title}</div>
+                <p className="mt-1 text-[11px] text-muted">{ach.desc}</p>
               </div>
-              <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">
-                {g.title}
-              </h3>
-              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <Stars value={rating.avg} count={rating.count} />
-                <span className="font-bold text-sky group-hover:translate-x-0.5 transition">Открыть →</span>
-              </div>
-            </div>
-          </article>
-        );
-      })}
+            );
+          })}
+        </div>
+
+        {currentUser.library.length > 0 && (
+          <div className="mt-4 space-y-1.5">
+            {currentUser.library.map((id) => {
+              const g = games.find((x) => x.id === id);
+              if (!g) return null;
+              return (
+                <button key={id} type="button" onClick={() => { setProfileOpen(false); openGame(id); }} className="flex w-full justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white">
+                  <span>{g.title}</span>
+                  <span className="text-muted">{formatMinutes(currentUser.playtime[id] || 0)} мин</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <button type="button" onClick={logout} className="mt-5 w-full rounded-xl border border-rose/30 bg-rose/10 py-2.5 text-sm font-bold text-rose">Выйти из аккаунта</button>
+      </div>
     </div>
   );
 }
