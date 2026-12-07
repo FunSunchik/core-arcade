@@ -287,3 +287,43 @@ export function EmailSettingsModal() {
     </div>
   );
 }
+
+export function AdminLoginModal() {
+  const { adminLoginOpen, setAdminLoginOpen, adminLogin } = useStore();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!adminLoginOpen) return null;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const ok = await adminLogin(password);
+      if (!ok) { setError("Неверный пароль администратора."); return; }
+      setPassword("");
+      setAdminLoginOpen(false);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setAdminLoginOpen(false); }}>
+      <div className="w-full max-w-sm rounded-3xl border border-amber/30 bg-[#121933] p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-amber">Доступ владельца</p>
+            <h2 className="mt-1 text-xl font-extrabold text-white">Режим администратора</h2>
+          </div>
+          <button type="button" onClick={() => setAdminLoginOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+        <form onSubmit={submit} className="mt-4 space-y-3.5">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Пароль администратора" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber" />
+          {error && <p className="text-xs font-semibold text-rose">{error}</p>}
+          <button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-amber to-[#f97316] py-2.5 text-sm font-extrabold text-[#0b132b] transition hover:brightness-110 disabled:opacity-50">{busy ? "Проверка..." : "Войти как администратор"}</button>
+        </form>
+      </div>
+    </div>
+  );
+}
