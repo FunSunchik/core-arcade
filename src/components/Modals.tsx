@@ -251,3 +251,39 @@ export function SupportModal() {
     </div>
   );
 }
+
+export function EmailSettingsModal() {
+  const { emailSettingsOpen, setEmailSettingsOpen, emailjs, saveEmailjs, isAdmin } = useStore();
+  const [publicKey, setPublicKey] = useState(emailjs.publicKey);
+  const [serviceId, setServiceId] = useState(emailjs.serviceId);
+  const [templateId, setTemplateId] = useState(emailjs.templateId);
+
+  useEffect(() => { setPublicKey(emailjs.publicKey); setServiceId(emailjs.serviceId); setTemplateId(emailjs.templateId); }, [emailjs, emailSettingsOpen]);
+  if (!emailSettingsOpen || !isAdmin) return null;
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    saveEmailjs({ publicKey, serviceId, templateId });
+    setEmailSettingsOpen(false);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setEmailSettingsOpen(false); }}>
+      <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="text-xl font-extrabold text-white">Настройки EmailJS</h2>
+          <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+        <form onSubmit={submit} className="mt-4 space-y-3">
+          <input value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="Public Key" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+          <input value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder="Service ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+          <input value={templateId} onChange={(e) => setTemplateId(e.target.value)} placeholder="Template ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-muted hover:text-white">Закрыть</button>
+            <button type="submit" className="rounded-xl bg-gradient-to-r from-sky to-sky-dim px-5 py-2 text-sm font-extrabold text-[#0b132b]">Сохранить</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
