@@ -5,7 +5,7 @@ export interface Era {
   name: string;
   range: string;
   color: string;
-  Icon?: string
+  icon?: string
 }
 
 export interface Game {
