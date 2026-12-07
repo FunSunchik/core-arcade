@@ -58,9 +58,7 @@ export function AuthModal() {
         <div className="flex items-start justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-sky">CoreArcade ID</p>
-            <h2 className="mt-1 text-2xl font-extrabold text-white">
-              {step === "code" ? "Подтверждение почты" : authMode === "register" ? "Создать аккаунт" : "Вход в аккаунт"}
-            </h2>
+            <h2 className="mt-1 text-2xl font-extrabold text-white">{step === "code" ? "Подтверждение почты" : authMode === "register" ? "Создать аккаунт" : "Вход в аккаунт"}</h2>
           </div>
           <button type="button" onClick={() => setAuthMode(null)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
         </div>
@@ -70,7 +68,7 @@ export function AuthModal() {
             {authMode === "register" && (
               <div>
                 <label className="block text-xs font-semibold text-muted">Никнейм</label>
-                <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Например: Историк_2026" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+                <input value={nickname} onChange={(e) => setNickname(e.target.value)} placeholder="Историк_2026" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
               </div>
             )}
             <div>
@@ -81,11 +79,155 @@ export function AuthModal() {
               <label className="block text-xs font-semibold text-muted">Пароль</label>
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Минимум 6 символов" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
             </div>
-
 {error && <p className="text-xs font-semibold text-rose">{error}</p>}
-<button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-amber to-[#f97316] py-2.5 text-sm font-extrabold text-[#0b132b] transition hover:brightness-110 disabled:opacity-50">
-            {busy ? "Проверка..." : "Войти как администратор"}
-          </button>
+            <button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-sky to-sky-dim py-3 text-sm font-extrabold text-[#0b132b] transition hover:brightness-110 disabled:opacity-50">
+              {busy ? "Подождите..." : authMode === "register" ? "Получить код подтверждения" : "Войти"}
+            </button>
+            <div className="pt-2 text-center text-xs text-muted">
+              {authMode === "register" ? (
+                <>Уже есть аккаунт? <button type="button" onClick={() => setAuthMode("login")} className="font-bold text-sky hover:underline">Войти</button></>
+              ) : (
+                <>Нет аккаунта? <button type="button" onClick={() => setAuthMode("register")} className="font-bold text-sky hover:underline">Зарегистрироваться</button></>
+              )}
+            </div>
+          </form>
+        ) : (
+          <form onSubmit={onVerify} className="mt-5 space-y-4">
+            <p className="text-sm text-muted">Код отправлен на <strong className="text-white">{email.trim().toLowerCase()}</strong>.</p>
+            <input value={code} onChange={(e) => setCode(e.target.value)} maxLength={6} placeholder="000000" className="w-full rounded-xl border border-sky/40 bg-[#0b132b] px-4 py-3 text-center font-mono text-2xl font-extrabold tracking-[0.35em] text-amber outline-none focus:border-sky" />
+            {error && <p className="text-xs font-semibold text-rose">{error}</p>}
+            <button type="submit" className="w-full rounded-xl bg-gradient-to-r from-emerald to-sky py-3 text-sm font-extrabold text-[#0b132b]">Подтвердить и войти</button>
+            <div className="flex justify-between text-xs text-muted">
+              <button type="button" onClick={() => setStep("form")} className="hover:text-white">← Назад</button>
+              <button type="button" disabled={busy} onClick={onResend} className="font-semibold text-sky hover:underline">Новый код</button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+export function ProfileModal() {
+  const { profileOpen, setProfileOpen, currentUser, games, reviews, ideas, bundles, logout, openGame } = useStore();
+  if (!profileOpen || !currentUser) return null;
+
+  const totalSec = Object.values(currentUser.playtime).reduce((s, x) => s + x, 0);
+  const myReviews = reviews.filter((r) => r.userId === currentUser.id).length;
+  const unlocked = ACHIEVEMENTS.filter((a) => a.check({ user: currentUser, games, reviews, ideas, bundles }));
+  const unlockedIds = new Set(unlocked.map((a) => a.id));
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setProfileOpen(false); }}>
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-gradient-to-br from-sky to-amber text-lg font-black text-[#0b132b]">{currentUser.nickname.slice(0, 1).toUpperCase()}</span>
+            <div>
+              <h2 className="text-xl font-extrabold text-white">{currentUser.nickname}</h2>
+              <p className="text-xs text-muted">{currentUser.email}</p>
+            </div>
+          </div>
+          <button type="button" onClick={() => setProfileOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-4 gap-2 text-center">
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-white">{currentUser.library.length}</div><div className="text-[11px] text-muted">Игр</div></div>
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-sky">{formatMinutes(totalSec)} мин</div><div className="text-[11px] text-muted">Наиграно</div></div>
+          <div className="rounded-xl border border-white/10 bg-[#0b132b]/80 p-2.5"><div className="text-base font-extrabold text-amber">{myReviews}</div><div className="text-[11px] text-muted">{plural(myReviews, "Отзыв", "Отзыва", "Отзывов")}</div></div>
+          <div className="rounded-xl border border-amber/30 bg-amber/10 p-2.5"><div className="text-base font-extrabold text-amber">{unlocked.length}/15</div><div className="text-[11px] text-muted">Ачивок</div></div>
+        </div>
+
+        <div className="mt-5 flex items-center gap-2">
+          <Arkie mood={unlocked.length >= 5 ? "stars" : "happy"} size={34} />
+          <h3 className="text-sm font-extrabold text-white">Достижения CoreArcade ({unlocked.length} из 15)</h3>
+        </div>
+        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+          {ACHIEVEMENTS.map((ach) => {
+            const done = unlockedIds.has(ach.id);
+            return (
+              <div key={ach.id} className={`rounded-xl border p-2.5 ${done ? "border-amber/40 bg-amber/15" : "border-white/10 bg-[#0b132b]/60 opacity-55"}`}>
+                <div className="text-xs font-extrabold text-white">{done ? ach.icon : "🔒"} {ach.title}</div>
+                <p className="mt-1 text-[11px] text-muted">{ach.desc}</p>
+              </div>
+            );
+          })}
+        </div>
+
+        {currentUser.library.length > 0 && (
+          <div className="mt-4 space-y-1.5">
+            {currentUser.library.map((id) => {
+              const g = games.find((x) => x.id === id);
+              if (!g) return null;
+              return (
+                <button key={id} type="button" onClick={() => { setProfileOpen(false); openGame(id); }} className="flex w-full justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white">
+                  <span>{g.title}</span>
+
+<span className="text-muted">{formatMinutes(currentUser.playtime[id] || 0)} мин</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <button type="button" onClick={logout} className="mt-5 w-full rounded-xl border border-rose/30 bg-rose/10 py-2.5 text-sm font-bold text-rose">Выйти из аккаунта</button>
+      </div>
+    </div>
+  );
+}
+))}
+          </div>
+        ) : (
+          <form onSubmit={onSend} className="mt-4 space-y-3">
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ваше имя *" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white" />
+            <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Почта для связи" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white" />
+            <select value={topic} onChange={(e) => setTopic(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white">
+              <option value="Вопрос по платформе">Вопрос по платформе</option>
+              <option value="Ошибка или баг в игре">Ошибка или баг в игре</option>
+              <option value="Проблема с аккаунтом">Проблема с аккаунтом</option>
+            </select>
+            <textarea rows={3} value={message} onChange={(e) => setMessage(e.target.value)} placeholder="Сообщение *" className="w-full rounded-xl border border-white/15 bg-[#0b132b] p-3 text-sm text-white" />
+            {err && <p className="text-xs font-semibold text-rose">{err}</p>}
+            <button type="submit" className="w-full rounded-xl bg-gradient-to-r from-emerald to-sky py-2.5 text-sm font-extrabold text-[#0b132b]">Отправить администраторам</button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}
+export function AdminLoginModal() {
+  const { adminLoginOpen, setAdminLoginOpen, adminLogin } = useStore();
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (!adminLoginOpen) return null;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const ok = await adminLogin(password);
+      if (!ok) { setError("Неверный пароль администратора."); return; }
+      setPassword("");
+      setAdminLoginOpen(false);
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setAdminLoginOpen(false); }}>
+      <div className="w-full max-w-sm rounded-3xl border border-amber/30 bg-[#121933] p-6 shadow-2xl">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-amber">Доступ владельца</p>
+            <h2 className="mt-1 text-xl font-extrabold text-white">Режим администратора</h2>
+          </div>
+          <button type="button" onClick={() => setAdminLoginOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+        <form onSubmit={submit} className="mt-4 space-y-3.5">
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Пароль администратора" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber" />
+          {error && <p className="text-xs font-semibold text-rose">{error}</p>}
+          <button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-amber to-[#f97316] py-2.5 text-sm font-extrabold text-[#0b132b] transition hover:brightness-110 disabled:opacity-50">{busy ? "Проверка..." : "Войти как администратор"}</button>
         </form>
       </div>
     </div>
@@ -111,25 +253,13 @@ export function EmailSettingsModal() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setEmailSettingsOpen(false); }}>
       <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-sky">Отправка писем</p>
-            <h2 className="mt-1 text-xl font-extrabold text-white">Настройки EmailJS</h2>
-          </div>
+          <h2 className="text-xl font-extrabold text-white">Настройки EmailJS</h2>
           <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
         </div>
         <form onSubmit={submit} className="mt-4 space-y-3">
-          <div>
-            <label className="block text-xs font-semibold text-muted">Public Key</label>
-            <input value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="user_xxxxxxxxxxxx" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-muted">Service ID</label>
-            <input value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder="service_xxxxxxx" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-muted">Template ID</label>
-            <input value={templateId} onChange={(e) => setTemplateId(e.target.value)} placeholder="template_xxxxxxx" className="mt-1 w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          </div>
+          <input value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="Public Key" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+          <input value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder="Service ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
+          <input value={templateId} onChange={(e) => setTemplateId(e.target.value)} placeholder="Template ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-muted hover:text-white">Закрыть</button>
             <button type="submit" className="rounded-xl bg-gradient-to-r from-sky to-sky-dim px-5 py-2 text-sm font-extrabold text-[#0b132b]">Сохранить</button>
@@ -139,4 +269,3 @@ export function EmailSettingsModal() {
     </div>
   );
 }
-           
