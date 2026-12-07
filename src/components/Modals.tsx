@@ -174,7 +174,64 @@ export function ProfileModal() {
     </div>
   );
 }
-))}
+export function SupportModal() {
+  const { supportOpen, setSupportOpen, currentUser, isAdmin, tickets, sendTicket, replyTicket, toggleTicketStatus, deleteTicket } = useStore();
+  const [tab, setTab] = useState<"write" | "inbox">("write");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [topic, setTopic] = useState("Вопрос по платформе");
+  const [message, setMessage] = useState("");
+  const [err, setErr] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    if (!supportOpen) return;
+    setErr("");
+    setTab(isAdmin ? "inbox" : "write");
+    if (currentUser) { setName(currentUser.nickname); setEmail(currentUser.email); }
+  }, [supportOpen, isAdmin, currentUser]);
+
+  if (!supportOpen) return null;
+
+  function onSend(e: React.FormEvent) {
+    e.preventDefault();
+    setErr("");
+    const res = sendTicket(name, email, topic, message);
+    if (!res.ok) setErr(res.error || "Ошибка отправки");
+    else { setMessage(""); if (!isAdmin) setSupportOpen(false); }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setSupportOpen(false); }}>
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Arkie mood="support" size={42} />
+            <h2 className="text-2xl font-extrabold text-white">Поддержка игроков</h2>
+          </div>
+          <button type="button" onClick={() => setSupportOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
+        </div>
+        {isAdmin && (
+          <div className="mt-4 flex gap-2">
+            <button type="button" onClick={() => setTab("inbox")} className={rounded-xl px-4 py-2 text-xs font-bold ${tab === "inbox" ? "bg-emerald text-[#0b132b]" : "bg-white/5 text-muted"}}>📥 Входящие ({tickets.length})</button>
+            <button type="button" onClick={() => setTab("write")} className={rounded-xl px-4 py-2 text-xs font-bold ${tab === "write" ? "bg-sky text-[#0b132b]" : "bg-white/5 text-muted"}}>✍️ Написать</button>
+          </div>
+        )}
+        {tab === "inbox" && isAdmin ? (
+          <div className="mt-4 space-y-3">
+            {tickets.length === 0 ? <p className="text-sm text-muted">Обращений пока нет.</p> : tickets.map((t) => (
+              <div key={t.id} className="rounded-2xl border border-white/15 bg-[#0b132b] p-4">
+                <div className="flex justify-between text-xs"><span className="font-bold text-amber">{t.topic}</span><span className="text-muted">{t.senderName} ({t.senderEmail})</span></div>
+                <p className="mt-2 text-sm text-white">{t.message}</p>
+                {t.reply && <p className="mt-2 text-xs text-emerald">Ответ: {t.reply}</p>}
+                <div className="mt-3 flex gap-2">
+                  <input value={replyDrafts[t.id] ?? t.reply ?? ""} onChange={(e) => setReplyDrafts((p) => ({ ...p, [t.id]: e.target.value }))} placeholder="Ответ..." className="flex-1 rounded-lg border border-white/15 bg-[#121933] px-3 py-1 text-xs text-white" />
+                  <button type="button" onClick={() => replyTicket(t.id, replyDrafts[t.id] ?? "")} className="rounded-lg bg-emerald px-3 py-1 text-xs font-bold text-[#0b132b]">Ответить</button>
+                  <button type="button" onClick={() => toggleTicketStatus(t.id)} className="rounded-lg border border-white/15 px-2 py-1 text-xs text-muted">{t.status === "open" ? "Закрыть" : "Открыть"}</button>
+                  <button type="button" onClick={() => deleteTicket(t.id)} className="rounded-lg border border-rose/30 px-2 py-1 text-xs text-rose">Удалить</button>
+                  </div>
+              </div>
+            ))}
           </div>
         ) : (
           <form onSubmit={onSend} className="mt-4 space-y-3">
@@ -190,81 +247,6 @@ export function ProfileModal() {
             <button type="submit" className="w-full rounded-xl bg-gradient-to-r from-emerald to-sky py-2.5 text-sm font-extrabold text-[#0b132b]">Отправить администраторам</button>
           </form>
         )}
-      </div>
-    </div>
-  );
-}
-export function AdminLoginModal() {
-  const { adminLoginOpen, setAdminLoginOpen, adminLogin } = useStore();
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  if (!adminLoginOpen) return null;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      const ok = await adminLogin(password);
-      if (!ok) { setError("Неверный пароль администратора."); return; }
-      setPassword("");
-      setAdminLoginOpen(false);
-    } finally { setBusy(false); }
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setAdminLoginOpen(false); }}>
-      <div className="w-full max-w-sm rounded-3xl border border-amber/30 bg-[#121933] p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-amber">Доступ владельца</p>
-            <h2 className="mt-1 text-xl font-extrabold text-white">Режим администратора</h2>
-          </div>
-          <button type="button" onClick={() => setAdminLoginOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
-        </div>
-        <form onSubmit={submit} className="mt-4 space-y-3.5">
-          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Пароль администратора" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-amber" />
-          {error && <p className="text-xs font-semibold text-rose">{error}</p>}
-          <button type="submit" disabled={busy} className="w-full rounded-xl bg-gradient-to-r from-amber to-[#f97316] py-2.5 text-sm font-extrabold text-[#0b132b] transition hover:brightness-110 disabled:opacity-50">{busy ? "Проверка..." : "Войти как администратор"}</button>
-        </form>
-      </div>
-    </div>
-  );
-}
-
-export function EmailSettingsModal() {
-  const { emailSettingsOpen, setEmailSettingsOpen, emailjs, saveEmailjs, isAdmin } = useStore();
-  const [publicKey, setPublicKey] = useState(emailjs.publicKey);
-  const [serviceId, setServiceId] = useState(emailjs.serviceId);
-  const [templateId, setTemplateId] = useState(emailjs.templateId);
-
-  useEffect(() => { setPublicKey(emailjs.publicKey); setServiceId(emailjs.serviceId); setTemplateId(emailjs.templateId); }, [emailjs, emailSettingsOpen]);
-  if (!emailSettingsOpen || !isAdmin) return null;
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    saveEmailjs({ publicKey, serviceId, templateId });
-    setEmailSettingsOpen(false);
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#060b19]/80 p-4 backdrop-blur-md" onClick={(e) => { if (e.target === e.currentTarget) setEmailSettingsOpen(false); }}>
-      <div className="w-full max-w-md rounded-3xl border border-white/15 bg-[#121933] p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="text-xl font-extrabold text-white">Настройки EmailJS</h2>
-          <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-lg border border-white/15 px-2.5 py-1 text-sm text-muted hover:text-white">✕</button>
-        </div>
-        <form onSubmit={submit} className="mt-4 space-y-3">
-          <input value={publicKey} onChange={(e) => setPublicKey(e.target.value)} placeholder="Public Key" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          <input value={serviceId} onChange={(e) => setServiceId(e.target.value)} placeholder="Service ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          <input value={templateId} onChange={(e) => setTemplateId(e.target.value)} placeholder="Template ID" className="w-full rounded-xl border border-white/15 bg-[#0b132b] px-3.5 py-2.5 text-sm text-white outline-none focus:border-sky" />
-          <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={() => setEmailSettingsOpen(false)} className="rounded-xl border border-white/15 px-4 py-2 text-sm font-semibold text-muted hover:text-white">Закрыть</button>
-            <button type="submit" className="rounded-xl bg-gradient-to-r from-sky to-sky-dim px-5 py-2 text-sm font-extrabold text-[#0b132b]">Сохранить</button>
-          </div>
-        </form>
       </div>
     </div>
   );
