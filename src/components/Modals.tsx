@@ -213,8 +213,8 @@ export function SupportModal() {
         </div>
         {isAdmin && (
           <div className="mt-4 flex gap-2">
-            <button type="button" onClick={() => setTab("inbox")} className={rounded-xl px-4 py-2 text-xs font-bold ${tab === "inbox" ? "bg-emerald text-[#0b132b]" : "bg-white/5 text-muted"}}>📥 Входящие ({tickets.length})</button>
-            <button type="button" onClick={() => setTab("write")} className={rounded-xl px-4 py-2 text-xs font-bold ${tab === "write" ? "bg-sky text-[#0b132b]" : "bg-white/5 text-muted"}}>✍️ Написать</button>
+            <button type="button" onClick={() => setTab("inbox")} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === "inbox" ? "bg-emerald text-[#0b132b]" : "bg-white/5 text-muted"}`}>📥 Входящие ({tickets.length})</button>
+            <button type="button" onClick={() => setTab("write")} className={`rounded-xl px-4 py-2 text-xs font-bold ${tab === "write" ? "bg-sky text-[#0b132b]" : "bg-white/5 text-muted"}`}>✍️ Написать</button>
           </div>
         )}
         {tab === "inbox" && isAdmin ? (
