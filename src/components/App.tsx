@@ -6,14 +6,16 @@ import Hero from "./Hero";
 import Catalog from "./Catalog";
 import GamePageHost from "./GamePage";
 import { AdminBar, GameFormModal } from "./Admin";
-import { AdminLoginModal, AuthModal, EmailSettingsModal, ProfileModal } from "./Modals";
+import { AdminLoginModal, AuthModal, EmailSettingsModal, ProfileModal, SupportModal } from "./Modals";
 import { Footer, PlayingWidget, Toasts } from "./Chrome";
 import { BundlesView, FeedbackView, LibraryView, TimelineView } from "./Sections";
+import { SplashScreen } from "./Arkie";
 
 function Shell() {
   const { view, ready } = useStore();
   return (
     <>
+      <SplashScreen />
       <Header />
       <AdminBar />
       <main>
@@ -34,6 +36,7 @@ function Shell() {
       <ProfileModal />
       <AdminLoginModal />
       <EmailSettingsModal />
+      <SupportModal />
       <GameFormModal />
       <PlayingWidget />
       <Toasts />

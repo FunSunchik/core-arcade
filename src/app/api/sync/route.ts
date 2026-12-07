@@ -3,13 +3,14 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { kvStore } from "@/db/schema";
 
-const ALLOWED_KEYS = new Set([
+const PUBLIC_KEYS = new Set([
   "corearcade_games",
   "corearcade_users",
   "corearcade_reviews",
   "corearcade_ideas",
   "corearcade_bundles",
   "corearcade_emailjs",
+  "corearcade_tickets",
 ]);
 
 export async function GET() {
@@ -33,8 +34,15 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const key = String(body?.key || "");
-    if (!ALLOWED_KEYS.has(key)) {
+    if (!PUBLIC_KEYS.has(key)) {
       return NextResponse.json({ ok: false, error: "Invalid key" }, { status: 400 });
+    }
+    if (key === "corearcade_games" || key === "corearcade_bundles" || key === "corearcade_emailjs") {
+      const expected = Buffer.from(process.env.ADMIN_PASSWORD || "CoreAdmin#2026!").toString("base64");
+      const token = req.headers.get("x-admin-token") || "";
+      if (token !== expected) {
+        return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 403 });
+      }
     }
     const serialized = JSON.stringify(body.value);
     const existing = await db.select().from(kvStore).where(eq(kvStore.key, key));

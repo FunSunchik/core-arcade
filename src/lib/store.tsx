@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import {
-  ADMIN_PASSWORD,
+  ACHIEVEMENTS,
   GAMES_LIST,
   MIN_REVIEW_SECONDS,
   uid,
@@ -19,6 +19,7 @@ import {
   type Idea,
   type PlayingSession,
   type Review,
+  type SupportTicket,
   type Toast,
   type User,
   type ViewId,
@@ -36,12 +37,14 @@ interface Store {
   reviews: Review[];
   ideas: Idea[];
   bundles: Bundle[];
+  tickets: SupportTicket[];
   emailjs: EmailJsSettings;
   isAdmin: boolean;
+  adminToken: string;
   playing: PlayingSession[];
   toasts: Toast[];
+  unlockedAchievements: string[];
 
-  // UI
   view: ViewId;
   setView: (v: ViewId) => void;
   selectedGameId: string | null;
@@ -56,27 +59,25 @@ interface Store {
   setEmailSettingsOpen: (v: boolean) => void;
   adminLoginOpen: boolean;
   setAdminLoginOpen: (v: boolean) => void;
+  supportOpen: boolean;
+  setSupportOpen: (v: boolean) => void;
 
   pushToast: (t: Omit<Toast, "id">, ttl?: number) => void;
   dismissToast: (id: string) => void;
 
-  // игры
   saveGame: (d: GameDraft) => void;
   deleteGame: (id: string) => void;
 
-  // аккаунты
   startRegistration: (nickname: string, email: string, password: string) => Promise<Result>;
   resendCode: () => Promise<Result>;
   verifyRegistration: (code: string) => Result;
   login: (email: string, password: string) => Promise<Result>;
   logout: () => void;
 
-  // админ
-  adminLogin: (password: string) => boolean;
+  adminLogin: (password: string) => Promise<boolean>;
   adminLogout: () => void;
   saveEmailjs: (s: EmailJsSettings) => void;
 
-  // игра
   startPlay: (game: Game) => void;
   stopPlay: (gameId: string) => void;
   addToLibrary: (gameId: string) => void;
@@ -84,14 +85,17 @@ interface Store {
   resetProgress: (gameId: string) => void;
   secondsPlayed: (gameId: string) => number;
 
-  // отзывы
   getRating: (gameId: string) => { avg: number | null; count: number };
   addReview: (gameId: string, stars: number, text: string) => Result;
   deleteReview: (id: string) => void;
   addIdea: (text: string) => Result;
   deleteIdea: (id: string) => void;
 
-  // наборы
+  sendTicket: (senderName: string, senderEmail: string, topic: string, message: string) => Result;
+  replyTicket: (id: string, reply: string) => void;
+  toggleTicketStatus: (id: string) => void;
+  deleteTicket: (id: string) => void;
+
   saveBundle: (name: string, gameIds: string[]) => Result;
   deleteBundle: (id: string) => void;
 }
@@ -111,8 +115,9 @@ const K = {
   reviews: "corearcade_reviews",
   ideas: "corearcade_ideas",
   bundles: "corearcade_bundles",
+  tickets: "corearcade_tickets",
   emailjs: "corearcade_emailjs",
-  admin: "corearcade_admin",
+  adminToken: "corearcade_admin_token",
 };
 
 function read<T>(key: string, fallback: T, storage: Storage = localStorage): T {
@@ -156,6 +161,7 @@ interface Pending {
   code: string;
   expires: number;
 }
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [games, setGames] = useState<Game[]>(GAMES_LIST);
@@ -164,8 +170,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [reviews, setReviews] = useState<Review[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [emailjs, setEmailjs] = useState<EmailJsSettings>({ publicKey: "", serviceId: "", templateId: "" });
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
   const [playing, setPlaying] = useState<PlayingSession[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
 
@@ -176,10 +183,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [formGame, setFormGame] = useState<Game | "new" | null>(null);
   const [emailSettingsOpen, setEmailSettingsOpen] = useState(false);
   const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
 
   const pending = useRef<Pending | null>(null);
+  const isAdmin = Boolean(adminToken);
 
-  // ---------- загрузка из общей базы ----------
   useEffect(() => {
     let active = true;
     async function loadAll() {
@@ -188,6 +196,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const localReviews = read<Review[]>(K.reviews, []);
       const localIdeas = read<Idea[]>(K.ideas, []);
       const localBundles = read<Bundle[]>(K.bundles, []);
+      const localTickets = read<SupportTicket[]>(K.tickets, []);
       const localEmailjs = read<EmailJsSettings>(K.emailjs, { publicKey: "", serviceId: "", templateId: "" });
 
       setGames(localGames ?? GAMES_LIST);
@@ -196,8 +205,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setReviews(localReviews);
       setIdeas(localIdeas);
       setBundles(localBundles);
+      setTickets(localTickets);
       setEmailjs(localEmailjs);
-      setIsAdmin(read<boolean>(K.admin, false, sessionStorage));
+      setAdminToken(read<string>(K.adminToken, "", sessionStorage));
 
       try {
         const res = await fetch("/api/sync", { cache: "no-store" });
@@ -209,10 +219,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           if (Array.isArray(d[K.reviews])) setReviews(d[K.reviews]);
           if (Array.isArray(d[K.ideas])) setIdeas(d[K.ideas]);
           if (Array.isArray(d[K.bundles])) setBundles(d[K.bundles]);
+          if (Array.isArray(d[K.tickets])) setTickets(d[K.tickets]);
           if (d[K.emailjs]) setEmailjs(d[K.emailjs]);
         }
       } catch {
-        /* fallback to local */
+        /* fallback */
       }
       if (active) setReady(true);
     }
@@ -220,33 +231,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
-  // ---------- сохранение в общую базу и localStorage ----------
   const toastRef = useRef<(t: Omit<Toast, "id">, ttl?: number) => void>(() => {});
-  function persist(key: string, value: unknown, syncCloud = true) {
+  function persist(key: string, value: unknown, syncCloud = true, token = "") {
     try {
       localStorage.setItem(key, JSON.stringify(value));
     } catch {
-      /* ignore local quota */
+      /* ignore */
     }
     if (syncCloud) {
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers["x-admin-token"] = token;
       fetch("/api/sync", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ key, value }),
       }).catch(() => {});
     }
   }
-  useEffect(() => { if (ready) persist(K.games, games, true); }, [games, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.users, users, true); }, [users, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.session, sessionId, false); }, [sessionId, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.reviews, reviews, true); }, [reviews, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.ideas, ideas, true); }, [ideas, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.bundles, bundles, true); }, [bundles, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (ready) persist(K.emailjs, emailjs, true); }, [emailjs, ready]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (ready) persist(K.games, games, true, adminToken); }, [games, ready, adminToken]);
+  useEffect(() => { if (ready) persist(K.users, users, true); }, [users, ready]);
+  useEffect(() => { if (ready) persist(K.session, sessionId, false); }, [sessionId, ready]);
+  useEffect(() => { if (ready) persist(K.reviews, reviews, true); }, [reviews, ready]);
+  useEffect(() => { if (ready) persist(K.ideas, ideas, true); }, [ideas, ready]);
+  useEffect(() => { if (ready) persist(K.bundles, bundles, true, adminToken); }, [bundles, ready, adminToken]);
+  useEffect(() => { if (ready) persist(K.tickets, tickets, true); }, [tickets, ready]);
+  useEffect(() => { if (ready) persist(K.emailjs, emailjs, true, adminToken); }, [emailjs, ready, adminToken]);
+
   const currentUser = users.find((u) => u.id === sessionId) ?? null;
   const currentUserId = currentUser?.id ?? null;
 
-  // ---------- учёт времени ----------
+  const unlockedAchievements = currentUser
+    ? ACHIEVEMENTS.filter((a) => a.check({ user: currentUser, games, reviews, ideas, bundles })).map((a) => a.id)
+    : [];
+
   const playingIds = playing.map((p) => p.gameId).join("|");
   useEffect(() => {
     if (!currentUserId || !playingIds) return;
@@ -273,7 +290,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [playingIds, currentUserId]);
 
-  // ---------- тосты ----------
   function dismissToast(id: string) {
     setToasts((t) => t.filter((x) => x.id !== id));
   }
@@ -285,7 +301,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }
   toastRef.current = pushToast;
 
-  // ---------- игры ----------
   function saveGame(d: GameDraft) {
     if (d.id) {
       setGames((prev) => prev.map((g) => (g.id === d.id ? { ...g, ...d, id: g.id } : g)));
@@ -313,12 +328,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pushToast({ kind: "info", title: "Игра удалена", text: "Игра убрана из каталога." });
   }
 
-  // ---------- аккаунты ----------
   async function sendCode(p: Pending): Promise<Result> {
     const { publicKey, serviceId, templateId } = emailjs;
     if (publicKey && serviceId && templateId) {
       try {
-        const res = await fetch("https://emailjs.com", {
+        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -357,12 +371,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pushToast({
       kind: "mail",
       title: `Входящее письмо на ${p.email}`,
-      text: `Ваш код подтверждения —`,
+      text: "Ваш код подтверждения —",
       code: p.code,
     });
     return { ok: true };
   }
-async function startRegistration(nickname: string, email: string, password: string): Promise<Result> {
+
+  async function startRegistration(nickname: string, email: string, password: string): Promise<Result> {
     const nick = nickname.trim();
     const mail = email.trim().toLowerCase();
     if (nick.length < 2 || nick.length > 24) return { ok: false, error: "Никнейм должен содержать от 2 до 24 символов." };
@@ -429,37 +444,50 @@ async function startRegistration(nickname: string, email: string, password: stri
     pushToast({ kind: "info", title: "Вы вышли из аккаунта", text: "До новых встреч!" });
   }
 
-  // ---------- админ ----------
-  function adminLogin(password: string): boolean {
-    if (password !== ADMIN_PASSWORD) return false;
-    setIsAdmin(true);
+  async function adminLogin(password: string): Promise<boolean> {
     try {
-      sessionStorage.setItem(K.admin, "true");
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const json = await res.json();
+      if (json?.ok && json.token) {
+        setAdminToken(json.token);
+        try {
+          sessionStorage.setItem(K.adminToken, JSON.stringify(json.token));
+        } catch {
+          /* ignore */
+        }
+        pushToast({ kind: "success", title: "Режим администратора", text: "Панель администратора и почта поддержки открыты." });
+        return true;
+      }
     } catch {
       /* ignore */
     }
-    pushToast({ kind: "success", title: "Режим администратора", text: "Панель администратора открыта." });
-    return true;
+    return false;
   }
+
   function adminLogout() {
-    setIsAdmin(false);
+    setAdminToken("");
     try {
-      sessionStorage.removeItem(K.admin);
+      sessionStorage.removeItem(K.adminToken);
     } catch {
       /* ignore */
     }
   }
+
   function saveEmailjs(s: EmailJsSettings) {
     setEmailjs({ publicKey: s.publicKey.trim(), serviceId: s.serviceId.trim(), templateId: s.templateId.trim() });
     pushToast({ kind: "success", title: "Настройки почты сохранены", text: "EmailJS будет использован для отправки кодов." });
   }
 
-  // ---------- игра ----------
   function updateUser(fn: (u: User) => User) {
     if (!currentUserId) return;
     setUsers((prev) => prev.map((u) => (u.id === currentUserId ? fn(u) : u)));
   }
-function startPlay(game: Game) {
+
+  function startPlay(game: Game) {
     if (!game.playUrl) {
       pushToast({ kind: "error", title: "Ссылка не задана", text: "Для этой игры администратор ещё не указал ссылку на запуск." });
       return;
@@ -500,13 +528,12 @@ function startPlay(game: Game) {
     return currentUser?.playtime[gameId] ?? 0;
   }
 
-  // ---------- отзывы ----------
   function getRating(gameId: string) {
     const rs = reviews.filter((r) => r.gameId === gameId);
     if (!rs.length) return { avg: null, count: 0 };
     const avg = rs.reduce((s, r) => s + r.stars, 0) / rs.length;
     return { avg, count: rs.length };
-}
+  }
 
   function addReview(gameId: string, stars: number, text: string): Result {
     if (!currentUser) return { ok: false, error: "Войдите в аккаунт, чтобы оставить отзыв." };
@@ -542,7 +569,43 @@ function startPlay(game: Game) {
     setIdeas((prev) => prev.filter((i) => i.id !== id));
   }
 
-  // ---------- наборы ----------
+  function sendTicket(senderName: string, senderEmail: string, topic: string, message: string): Result {
+    const name = (currentUser?.nickname || senderName).trim();
+    const mail = (currentUser?.email || senderEmail).trim();
+    const body = message.trim();
+    if (name.length < 2) return { ok: false, error: "Укажите ваше имя или никнейм." };
+    if (body.length < 5) return { ok: false, error: "Опишите ваш вопрос или проблему подробнее." };
+    const ticket: SupportTicket = {
+      id: uid(),
+      senderName: name,
+      senderEmail: mail || "не указана",
+      topic: topic || "Общий вопрос",
+      message: body,
+      status: "open",
+      createdAt: Date.now(),
+    };
+    setTickets((prev) => [ticket, ...prev]);
+    pushToast({ kind: "success", title: "Обращение отправлено", text: "Ваше письмо доставлено всем администраторам CoreArcade." });
+    return { ok: true };
+  }
+
+  function replyTicket(id: string, reply: string) {
+    setTickets((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, reply: reply.trim(), status: "resolved" } : t)),
+    );
+    pushToast({ kind: "success", title: "Ответ сохранён", text: "Обращение отмечено как решённое." });
+  }
+
+  function toggleTicketStatus(id: string) {
+    setTickets((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, status: t.status === "open" ? "resolved" : "open" } : t)),
+    );
+  }
+
+  function deleteTicket(id: string) {
+    setTickets((prev) => prev.filter((t) => t.id !== id));
+  }
+
   function saveBundle(name: string, gameIds: string[]): Result {
     if (!name.trim()) return { ok: false, error: "Введите название набора." };
     if (gameIds.length < 2) return { ok: false, error: "Выберите минимум две игры." };
@@ -555,20 +618,22 @@ function startPlay(game: Game) {
   }
 
   const value: Store = {
-    ready, games, users, currentUser, reviews, ideas, bundles, emailjs, isAdmin, playing, toasts,
+    ready, games, users, currentUser, reviews, ideas, bundles, tickets, emailjs, isAdmin, adminToken, playing, toasts, unlockedAchievements,
     view, setView,
     selectedGameId, openGame: setSelectedGameId,
     authMode, setAuthMode, profileOpen, setProfileOpen,
     formGame, setFormGame, emailSettingsOpen, setEmailSettingsOpen,
-    adminLoginOpen, setAdminLoginOpen,
+    adminLoginOpen, setAdminLoginOpen, supportOpen, setSupportOpen,
     pushToast, dismissToast,
     saveGame, deleteGame,
     startRegistration, resendCode, verifyRegistration, login, logout,
     adminLogin, adminLogout, saveEmailjs,
     startPlay, stopPlay, addToLibrary, removeFromLibrary, resetProgress, secondsPlayed,
     getRating, addReview, deleteReview, addIdea, deleteIdea,
+    sendTicket, replyTicket, toggleTicketStatus, deleteTicket,
     saveBundle, deleteBundle,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
+
