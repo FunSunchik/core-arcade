@@ -531,3 +531,62 @@ export default function Catalog() {
     </section>
   );
 }
+export function AdminEmptyActions() {
+  const { isAdmin, setFormGame } = useStore();
+  if (!isAdmin) return null;
+  return (
+    <div className="mt-4 flex justify-center">
+      <button
+        type="button"
+        onClick={() => setFormGame("new")}
+        className="rounded-xl bg-gradient-to-r from-amber to-[#f97316] px-4 py-2 text-xs font-extrabold text-[#0b132b] transition hover:brightness-110"
+      >
+        + Добавить первую игру
+      </button>
+    </div>
+  );
+}
+
+export function GameGrid({ items }: { items: Game[] }) {
+  const { openGame, getRating } = useStore();
+  return (
+    <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {items.map((g) => {
+        const rating = getRating(g.id);
+        return (
+          <article
+            key={g.id}
+            onClick={() => openGame(g.id)}
+            className="group cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#121933]/80 transition hover:-translate-y-1 hover:border-sky/40 hover:shadow-xl"
+          >
+            <div className="relative h-44 w-full overflow-hidden bg-[#0b132b]">
+              <Cover src={g.cover} title={g.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+              <span className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-[#0b132b]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-md">
+                {g.version || "v1.0"}
+              </span>
+              {g.isFan && (
+                <span className="absolute right-2.5 top-2.5 rounded-full bg-amber/90 px-2.5 py-0.5 text-[10px] font-extrabold text-[#0b132b]">
+                  Фан-проект
+                </span>
+              )}
+            </div>
+            <div className="p-4">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                <span>{g.studio}</span>
+                <span>{g.genre} • {g.year}</span>
+              </div>
+              <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">
+                {g.title}
+              </h3>
+              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
+                <Stars value={rating.avg} count={rating.count} />
+                <span className="font-bold text-sky group-hover:translate-x-0.5 transition">Открыть →</span>
+              </div>
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
