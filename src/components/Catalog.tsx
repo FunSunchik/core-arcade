@@ -559,7 +559,7 @@ export function AdminEmptyActions() {
         return (
           <article key={g.id} onClick={() => openGame(g.id)} className="group cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#121933]/80 transition hover:-translate-y-1 hover:border-sky/40 hover:shadow-xl">
             <div className="relative h-44 w-full overflow-hidden bg-[#0b132b]">
-              <Cover src={g.cover} title={g.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+             <Cover game={g} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
               <span className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-[#0b132b]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-md">
                 {g.version || "v1.0"}
               </span>
@@ -572,7 +572,7 @@ export function AdminEmptyActions() {
               <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">{g.title}</h3>
               <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
               <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <Stars value={rating.avg} count={rating.count} />
+                <Stars value={rating.avg ?? 0} count={rating.count} />
                 <span className="font-bold text-sky">{showMinutes && mins > 0 ? `${mins} мин • `: ""}Открыть →</span>
               </div>
             </div>
