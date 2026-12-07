@@ -578,39 +578,37 @@ export function ProfileModal() {
           <div className="rounded-xl border border-amber/30 bg-amber/10 p-2.5"><div className="text-base font-extrabold text-amber">{unlocked.length}/15</div><div className="text-[11px] text-muted">Ачивок</div></div>
         </div>
 
-        <div className="mt-5 flex items-center gap-2">
-          <Arkie mood={unlocked.length >= 5 ? "stars" : "happy"} size={34} />
-          <h3 className="text-sm font-extrabold text-white">Достижения CoreArcade ({unlocked.length} из 15)</h3>
-        </div>
-        <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          {ACHIEVEMENTS.map((ach) => {
-            const done = unlockedIds.has(ach.id);
-            return (
-              <div key={ach.id} className={rounded-xl border p-2.5 ${done ? "border-amber/40 bg-amber/15" : "border-white/10 bg-[#0b132b]/60 opacity-55"}}>
-                <div className="text-xs font-extrabold text-white">{done ? ach.icon : "🔒"} {ach.title}</div>
-                <p className="mt-1 text-[11px] text-muted">{ach.desc}</p>
+        export function GameGrid({ items, games, showMinutes }: { items?: Game[]; games?: Game[]; showMinutes?: boolean }) {
+  const { openGame, getRating, secondsPlayed } = useStore();
+  const list = games ?? items ?? [];
+  return (
+    <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+      {list.map((g) => {
+        const rating = getRating(g.id);
+        const mins = Math.round(secondsPlayed(g.id) / 60);
+        return (
+          <article key={g.id} onClick={() => openGame(g.id)} className="group cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#121933]/80 transition hover:-translate-y-1 hover:border-sky/40 hover:shadow-xl">
+            <div className="relative h-44 w-full overflow-hidden bg-[#0b132b]">
+              <Cover src={g.cover} title={g.title} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
+              <span className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-[#0b132b]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-md">
+                {g.version || "v1.0"}
+              </span>
+            </div>
+            <div className="p-4">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
+                <span>{g.studio}</span>
+                <span>{g.genre} • {g.year}</span>
               </div>
-            );
-          })}
-        </div>
-
-        {currentUser.library.length > 0 && (
-          <div className="mt-4 space-y-1.5">
-            {currentUser.library.map((id) => {
-              const g = games.find((x) => x.id === id);
-              if (!g) return null;
-              return (
-                <button key={id} type="button" onClick={() => { setProfileOpen(false); openGame(id); }} className="flex w-full justify-between rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white">
-                  <span>{g.title}</span>
-                  <span className="text-muted">{formatMinutes(currentUser.playtime[id] || 0)} мин</span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <button type="button" onClick={logout} className="mt-5 w-full rounded-xl border border-rose/30 bg-rose/10 py-2.5 text-sm font-bold text-rose">Выйти из аккаунта</button>
-      </div>
+              <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">{g.title}</h3>
+              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
+              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
+                <Stars value={rating.avg} count={rating.count} />
+                <span className="font-bold text-sky">{showMinutes && mins > 0 ? ${mins} мин •  : ""}Открыть →</span>
+              </div>
+            </div>
+          </article>
+        );
+      })}
     </div>
   );
 }
