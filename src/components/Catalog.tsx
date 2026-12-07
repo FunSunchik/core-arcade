@@ -572,7 +572,7 @@ export function AdminEmptyActions() {
               <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">{g.title}</h3>
               <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
               <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <Stars value={rating.avg ?? 0} count={rating.count} />
+                <Stars value={rating.avg ?? 0} />
                 <span className="font-bold text-sky">{showMinutes && mins > 0 ? `${mins} мин • `: ""}Открыть →</span>
               </div>
             </div>
