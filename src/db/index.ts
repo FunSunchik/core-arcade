@@ -1,28 +1,24 @@
-import { neon } from "@neondatabase/serverless";
-import { drizzle } from "drizzle-orm/neon-http";
-import * as schema from "./schema";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { Pool } from "pg";
 
-type DbClient = ReturnType<typeof drizzle<typeof schema>>;
+const databaseUrl = process.env.DATABASE_URL;
 
-const globalForDb = globalThis as unknown as {
-  db?: DbClient;
+if (!databaseUrl) {
+  throw new Error("DATABASE_URL is required");
+}
+
+const globalForDb = globalThis as typeof globalThis & {
+  __arenaNextJsPostgresqlPool?: Pool;
 };
 
-function createDb(): DbClient {
-  const url = process.env.DATABASE_URL;
-  if (!url) {
-    return new Proxy({} as DbClient, {
-      get() {
-        throw new Error("DATABASE_URL is not configured");
-      },
-    });
-  }
-  const sql = neon(url);
-  return drizzle(sql, { schema });
-}
-
-export const db: DbClient = globalForDb.db ?? createDb();
+export const pool =
+  globalForDb.__arenaNextJsPostgresqlPool ??
+  new Pool({
+    connectionString: databaseUrl,
+  });
 
 if (process.env.NODE_ENV !== "production") {
-  globalForDb.db = db;
+  globalForDb.__arenaNextJsPostgresqlPool = pool;
 }
+
+export const db = drizzle(pool);
