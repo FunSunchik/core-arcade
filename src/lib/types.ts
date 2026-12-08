@@ -1,20 +1,37 @@
-export type EraId = "pre-wwi" | "wwi" | "revolution" | "interwar" | "wwii" | "coldwar";
+export type AppLanguage = "ru" | "en";
 
-export interface Era {
-  id: EraId;
-  name: string;
-  range: string;
-  color: string;
-  icon?: string
+export interface SystemRequirements {
+  os: string;
+  processor: string;
+  memory: string;
+  graphics: string;
+  storage: string;
 }
+
+export interface GameLanguageSupport {
+  language: string;
+  interface: boolean;
+  audio: boolean;
+  subtitles: boolean;
+}
+
+export const SUPPORTED_LANGUAGES: { code: string; ru: string; en: string; flag: string }[] = [
+  { code: "ru", ru: "Русский", en: "Russian", flag: "🇷🇺" },
+  { code: "en", ru: "English", en: "English", flag: "🇬🇧" },
+  { code: "ja", ru: "Японский", en: "Japanese", flag: "🇯🇵" },
+  { code: "zh", ru: "Китайский", en: "Chinese", flag: "🇨🇳" },
+  { code: "de", ru: "Немецкий", en: "German", flag: "🇩🇪" },
+  { code: "fr", ru: "Французский", en: "French", flag: "🇫🇷" },
+  { code: "es", ru: "Испанский", en: "Spanish", flag: "🇪🇸" },
+];
 
 export interface Game {
   id: string;
   title: string;
   studio: string;
   genre: string;
-  era: EraId | "";
   year: number;
+  price: number; // 0 = Бесплатно (0 ₽)
   version?: string;
   changelog?: string;
   trailerUrl?: string;
@@ -22,8 +39,11 @@ export interface Game {
   description: string;
   playUrl: string;
   downloadUrl: string;
-  cover: string;
+  cover: string; // Вертикальный постер (3:4) для витрины магазина
+  banner?: string; // Горизонтальный баннер (16:9) для страницы игры
   isFan: boolean;
+  systemRequirements?: SystemRequirements;
+  languages?: GameLanguageSupport[];
   createdAt: number;
 }
 
@@ -73,6 +93,33 @@ export interface Bundle {
   createdAt: number;
 }
 
+export interface PurchaseReceipt {
+  id: string;
+  items: { gameId: string; title: string; price: number }[];
+  total: number;
+  createdAt: number;
+}
+
+export interface AppSettings {
+  country: string;
+  region: string;
+  language: AppLanguage;
+  soundEnabled: boolean;
+  pixelButtons: boolean;
+}
+
+export interface PlatformNews {
+  id: string;
+  title: string;
+  text: string;
+  date: string;
+  badge: string;
+}
+
+export type UserPresenceStatus = "online" | "playing" | "sleep";
+
+export type SoundEffect = "click" | "coin" | "jump" | "laser" | "chest" | "success" | "error";
+
 export interface EmailJsSettings {
   publicKey: string;
   serviceId: string;
@@ -94,7 +141,7 @@ export interface Toast {
   code?: string;
 }
 
-export type ViewId = "store" | "library" | "timeline" | "bundles" | "feedback";
+export type ViewId = "store" | "library" | "bundles" | "feedback";
 
 export interface AchievementDef {
   id: string;
@@ -117,26 +164,64 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "critic_1", icon: "✍️", title: "Честный критик", desc: "Оставить свой первый отзыв об игре", check: ({ user, reviews }) => reviews.some((r) => r.userId === user.id) },
   { id: "critic_3", icon: "🌟", title: "Эксперт мнений", desc: "Написать 3 отзыва к разным играм", check: ({ user, reviews }) => reviews.filter((r) => r.userId === user.id).length >= 3 },
   { id: "five_star", icon: "💎", title: "Высший балл", desc: "Поставить игре оценку 5 звёзд", check: ({ user, reviews }) => reviews.some((r) => r.userId === user.id && r.stars === 5) },
-
-{ id: "idea_maker", icon: "💡", title: "Генератор идей", desc: "Предложить идею для улучшения платформы", check: ({ user, ideas }) => ideas.some((i) => i.userId === user.id) },
+  { id: "idea_maker", icon: "💡", title: "Генератор идей", desc: "Предложить идею для улучшения платформы", check: ({ user, ideas }) => ideas.some((i) => i.userId === user.id) },
   { id: "genre_explorer", icon: "🧭", title: "Исследователь жанров", desc: "Сыграть в игры 2 разных жанров", check: ({ user, games }) => new Set(games.filter((g) => (user.playtime[g.id] || 0) > 0).map((g) => g.genre)).size >= 2 },
   { id: "fan_supporter", icon: "💜", title: "Фанат сообщества", desc: "Запустить или добавить фанатскую игру", check: ({ user, games }) => games.some((g) => g.isFan && (user.library.includes(g.id) || (user.playtime[g.id] || 0) > 0)) },
 ];
 
-export const ERAS: Era[] = [
-  { id: "pre-wwi", name: "Эпоха до ПМВ", range: "1905–1914", color: "#38bdf8" },
-  { id: "wwi", name: "Первая мировая война", range: "1914–1918", color: "#f59e0b" },
-  { id: "revolution", name: "Революции и Гражданская война", range: "1917–1922", color: "#fb7185" },
-  { id: "interwar", name: "Межвоенное время", range: "1922–1939", color: "#a78bfa" },
-  { id: "wwii", name: "Вторая мировая война", range: "1939–1945", color: "#f97316" },
-  { id: "coldwar", name: "Холодная война", range: "1946–1991", color: "#34d399" },
+export const STUDIOS = ["CoreArcade Studio", "GalaxyBall Studio", "Сообщество / Фанаты"];
+export const GENRES = ["Аркады", "Экшен", "Приключения", "Космос", "Стратегии", "Головоломки"];
+export const MIN_REVIEW_SECONDS = 600;
+export const GAMES_LIST: Game[] = [];
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  country: "Россия",
+  region: "Москва / Европа",
+  language: "ru",
+  soundEnabled: true,
+  pixelButtons: true,
+};
+
+export const ARKIE_JOKES: string[] = [
+  "Почему геймеры не боятся сквозняков? Потому что они умеют закрывать все окна комбинацией Alt + F4!",
+  "Я спросил у босса последнего уровня, как дела. Он ответил: «У меня всё по фазам!»",
+  "Самая сложная миссия в любой игре — лечь спать вовремя перед школой или работой.",
+  "Если в игре долго не попадаются враги, но вдруг на земле лежат аптечки и патроны — пора сохраняться!",
+  "Настоящий спидраннер даже чай заваривает за 14.2 секунды без использования багов.",
+  "Почему пиксельный герой всегда в хорошем настроении? Потому что у него жизнь состоит из сплошных кубиков счастья!",
+  "Мой любимый жанр спорта — перепрыгивать через лаву, когда до чекпоинта остался один пиксель.",
+  "Совет от Арки: если уровень не проходится с десятого раза, сделай перерыв на вкусный бутерброд — это +50 к реакции!",
 ];
 
-export const STUDIOS = ["ХроноШар Games", "GalaxyBall Studio", "Сообщество / Фанаты"];
-export const THEMES = ["История", "Космос", "Аркады", "Стратегии"];
-export const MIN_REVIEW_SECONDS = 600;
+export const PLATFORM_NEWS: PlatformNews[] = [
+  {
+    id: "v3-reboot",
+    badge: "v3.0",
+    date: "Декабрь",
+    title: "Большая перезагрузка CoreArcade v3.0!",
+    text: "Добавлены корзина и чеки покупок, вертикальные постеры игр, 8-bit звуки кликов, статусы игроков, быстрый поиск Ctrl+K и настройки.",
+  },
+  {
+    id: "winter-teaser",
+    badge: "Скоро",
+    date: "15 декабря",
+    title: "Анонс: Зимний фестиваль и Адвент-календарь",
+    text: "Готовьтесь к обновлению v4.0: снег, валюта CoreCoins, гардероб костюмов для Арки и ежедневные подарки до 31 декабря!",
+  },
+  {
+    id: "launchers-soon",
+    badge: "Лаунчер",
+    date: "В разработке",
+    title: "Приложения для Windows (.exe) и Android (.apk)",
+    text: "Скоро вы сможете скачать нативный клиент CoreArcade на компьютер и телефон с облачными сохранениями.",
+  },
+];
 
-export const GAMES_LIST: Game[] = [];
+export function formatPrice(price?: number, language: AppLanguage = "ru"): string {
+  const val = typeof price === "number" && !Number.isNaN(price) ? Math.max(0, Math.round(price)) : 0;
+  if (val === 0) return language === "en" ? "Free" : "Бесплатно";
+  return `${val} ₽`;
+}
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);

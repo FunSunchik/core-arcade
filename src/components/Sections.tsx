@@ -2,288 +2,483 @@
 
 import { useState } from "react";
 import { useStore } from "@/lib/store";
-import { ERAS, plural, type EraId } from "@/lib/types";
-import { AdminEmptyActions, GameGrid } from "./Catalog";
+import { formatMinutes, formatPrice } from "@/lib/types";
 import { Cover, EmptyStub, Label, Stars } from "./ui";
 
-/* ---------------- Библиотека ---------------- */
+/* ─────────────────────────── Библиотека ─────────────────────────── */
+
 export function LibraryView() {
-  const { currentUser, games, setAuthMode, setView } = useStore();
+  const {
+    games,
+    currentUser,
+    playing,
+    startPlay,
+    stopPlay,
+    removeFromLibrary,
+    resetProgress,
+    secondsPlayed,
+    openGame,
+    setView,
+    setAuthMode,
+    settings,
+  } = useStore();
+
+  const lang = settings?.language || "ru";
+  const t = (ru: string, en: string) => (lang === "en" ? en : ru);
+
   if (!currentUser) {
     return (
-      <Wrap title="Моя библиотека" sub="Игры, добавленные в вашу коллекцию">
-        <EmptyStub title="Войдите, чтобы увидеть библиотеку" text="Личная библиотека, счётчик наигранных минут и отзывы привязаны к вашему аккаунту.">
-          <button className="btn btn-primary" onClick={() => setAuthMode("login")}>Войти</button>
-          <button className="btn btn-ghost" onClick={() => setAuthMode("register")}>Регистрация</button>
+      <section className="mx-auto max-w-4xl px-4 py-12">
+        <EmptyStub
+          title={t("Личная библиотека доступна после входа", "Personal library requires sign in")}
+          text={t(
+            "Войдите в аккаунт или зарегистрируйтесь — здесь будут храниться ваши игры, наигранные часы и прогресс.",
+            "Sign in or create an account to store your games, playtime and progress."
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => setAuthMode("login")}
+            className="rounded-xl bg-gradient-to-r from-sky to-cobalt px-6 py-2.5 text-sm font-bold text-slate-950"
+          >
+            {t("Войти", "Sign In")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAuthMode("register")}
+            className="rounded-xl border border-white/15 bg-white/5 px-6 py-2.5 text-sm font-semibold text-white hover:bg-white/10"
+          >
+            {t("Регистрация", "Register")}
+          </button>
         </EmptyStub>
-      </Wrap>
+      </section>
     );
   }
-  const mine = games.filter((g) => currentUser.library.includes(g.id));
+
+  const owned = games.filter((g) => currentUser.library.includes(g.id));
+  const totalSec = owned.reduce((s, g) => s + secondsPlayed(g.id), 0);
+
   return (
-    <Wrap title="Моя библиотека" sub={`Игроку ${currentUser.nickname} принадлежит игр: ${mine.length}`}>
-      {mine.length === 0 ? (
-        <EmptyStub title="Библиотека пуста" text="Откройте страницу любой игры и нажмите «Загрузить / Добавить в библиотеку».">
-          <button className="btn btn-primary" onClick={() => setView("store")}>Перейти в магазин</button>
+    <section className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-white">{t("Моя библиотека", "My Library")}</h1>
+          <p className="mt-1 text-slate-400">
+            {t("Игр в коллекции:", "Games in collection:")}{" "}
+            <strong className="text-white">{owned.length}</strong> ·{" "}
+            {t("Всего наиграно:", "Total playtime:")}{" "}
+            <strong className="text-sky">{formatMinutes(totalSec)} {t("мин.", "min")}</strong>
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setView("store")}
+          className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-slate-200 hover:bg-white/10"
+        >
+          {t("+ Перейти в магазин", "+ Browse Store")}
+        </button>
+      </div>
+
+      {!owned.length ? (
+        <EmptyStub
+          title={t("В библиотеке пока нет игр", "Your library is empty")}
+          text={t(
+            "Добавляйте понравившиеся игры из витрины магазина в корзину и оформляйте заказ — даже бесплатные игры появятся здесь сразу.",
+            "Add games from the store to your cart and checkout — even free games appear here immediately."
+          )}
+        >
+          <button
+            type="button"
+            onClick={() => setView("store")}
+            className="rounded-xl bg-gradient-to-r from-sky to-cobalt px-6 py-2.5 text-sm font-bold text-slate-950"
+          >
+            {t("Открыть магазин", "Open Store")}
+          </button>
         </EmptyStub>
       ) : (
-        <GameGrid games={mine} showMinutes />
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          {owned.map((g) => {
+            const isPlaying = playing.some((p) => p.gameId === g.id);
+            const played = secondsPlayed(g.id);
+            return (
+              <div
+                key={g.id}
+                className="glass group flex flex-col overflow-hidden rounded-2xl border border-white/10 transition hover:border-sky/40"
+              >
+                <div
+                  onClick={() => openGame(g.id)}
+                  className="relative aspect-[3/4] w-full cursor-pointer overflow-hidden bg-slate-900"
+                >
+                  <Cover
+                    game={g}
+                    variant="poster"
+                    className="h-full w-full transition duration-300 group-hover:scale-105"
+                  />
+                  {g.version && (
+                    <span className="absolute left-2.5 top-2.5 rounded-lg bg-slate-950/80 px-2 py-0.5 text-[11px] font-bold text-sky backdrop-blur">
+                      v{g.version}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-1 flex-col p-3.5">
+                  <button
+                    type="button"
+                    onClick={() => openGame(g.id)}
+                    className="line-clamp-1 text-left text-base font-bold text-white hover:text-sky"
+                  >
+                    {g.title}
+                  </button>
+                  <div className="mt-1 text-xs text-slate-400">
+                    {t("Наиграно:", "Played:")}{" "}
+                    <span className="font-semibold text-slate-200">
+                      {formatMinutes(played)} {t("мин.", "min")}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 flex flex-col gap-1.5 pt-1">
+                    {isPlaying ? (
+                      <button
+                        type="button"
+                        onClick={() => stopPlay(g.id)}
+                        className="w-full rounded-xl bg-amber px-3 py-2 text-xs font-bold text-slate-950"
+                      >
+                        {t("⏹ Остановить", "⏹ Stop")}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => startPlay(g)}
+                        className="w-full rounded-xl bg-gradient-to-r from-sky to-cobalt px-3 py-2 text-xs font-bold text-slate-950"
+                      >
+                        {t("▶ Играть", "▶ Play")}
+                      </button>
+                    )}
+
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => resetProgress(g.id)}
+                        className="flex-1 rounded-lg border border-white/10 bg-white/5 px-2 py-1.5 text-[11px] text-slate-300 hover:bg-white/10"
+                      >
+                        {t("Сбросить", "Reset")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeFromLibrary(g.id)}
+                        className="flex-1 rounded-lg border border-rose-400/25 bg-rose-500/10 px-2 py-1.5 text-[11px] text-rose-200 hover:bg-rose-500/20"
+                      >
+                        {t("Убрать", "Remove")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
-    </Wrap>
+    </section>
   );
 }
 
-/* ---------------- Шкала истории ---------------- */
-export function TimelineView() {
-  const { games } = useStore();
-  const [era, setEra] = useState<EraId | "">("");
-  const history = games.filter((g) => g.era !== "" || g.genre === "История");
-  const shown = era ? games.filter((g) => g.era === era) : history;
-  const count = (id: EraId) => games.filter((g) => g.era === id).length;
-  const current = ERAS.find((e) => e.id === era);
+/* ─────────────────────── Наборы / Подборки ──────────────────────── */
+
+export function BundlesView() {
+  const { games, bundles, isAdmin, saveBundle, deleteBundle, openGame, pushToast, settings } = useStore();
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
+
+  const lang = settings?.language || "ru";
+  const t = (ru: string, en: string) => (lang === "en" ? en : ru);
+
+  function toggle(id: string) {
+    setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function create() {
+    const res = saveBundle(name, picked);
+    if (!res.ok) {
+      pushToast({ kind: "error", title: t("Не удалось создать набор", "Cannot create bundle"), text: res.error || "" });
+      return;
+    }
+    setName("");
+    setPicked([]);
+    setCreating(false);
+  }
 
   return (
-    <Wrap title="Шкала истории" sub="История человечества — выберите эпоху и найдите исторические игры">
-      <div className="glass rounded-3xl p-6 sm:p-8">
-        <div className="relative">
-          <div className="absolute left-0 right-0 top-[34px] hidden h-1 rounded-full bg-gradient-to-r from-amber/70 via-sky/70 to-sky/20 sm:block" />
-          <div className="relative grid grid-cols-2 gap-4 sm:grid-cols-5">
-            {ERAS.map((e) => {
-              const active = era === e.id;
-              return (
-                <button key={e.id} onClick={() => setEra(active ? "" : e.id)} className="group flex flex-col items-center text-center">
-                  <span
-                    className={`flex h-[68px] w-[68px] items-center justify-center rounded-full border-4 text-3xl transition-all duration-300 ${
-                      active
-                        ? "scale-110 border-amber bg-night shadow-[0_0_30px_rgba(255,182,39,0.55)]"
-                        : "border-sky/60 bg-night group-hover:scale-105 group-hover:border-sky group-hover:shadow-[0_0_24px_rgba(63,182,255,0.45)]"
-                    }`}
-                  >
-                    {e.icon}
-                  </span>
-                  <span className={`mt-3 font-bold ${active ? "text-amber" : "text-white"}`}>{e.name}</span>
-                  <span className="text-xs text-slate-400">{e.range}</span>
-                  <span className="mt-1 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-slate-300">
-                    {count(e.id)} {plural(count(e.id), "игра", "игры", "игр")}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+    <section className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-white">{t("Игровые наборы и подборки", "Game Bundles & Collections")}</h1>
+          <p className="mt-1 text-slate-400">
+            {t("Тематические коллекции игр из каталога CoreArcade.", "Curated game collections from the CoreArcade catalog.")}
+          </p>
         </div>
-        {era && (
-          <div className="mt-6 text-center">
-            <button className="btn btn-ghost !py-1.5 !text-sm" onClick={() => setEra("")}>
-              ✕ Показать все исторические игры
-            </button>
-          </div>
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={() => setCreating((v) => !v)}
+            className="rounded-xl bg-gradient-to-r from-sky to-cobalt px-5 py-2.5 text-sm font-bold text-slate-950"
+          >
+            {creating ? t("Отмена", "Cancel") : t("+ Создать набор", "+ Create Bundle")}
+          </button>
         )}
       </div>
 
-      <h3 className="mb-4 mt-8 text-xl font-bold text-white">{current ? `${current.name} · ${current.range}` : "Все исторические игры"}</h3>
-      {games.length === 0 ? (
-        <EmptyStub title="Пока игр нет — добавьте первую игру через панель администратора">
-          <AdminEmptyActions />
-        </EmptyStub>
-      ) : shown.length === 0 ? (
-        <EmptyStub title="В этой эпохе пока нет игр" text="Администратор может выбрать эпоху при добавлении исторической игры." />
-      ) : (
-        <GameGrid games={shown} />
-      )}
-    </Wrap>
-  );
-}
-
-/* ---------------- Бандлы ---------------- */
-export function BundlesView() {
-  const { games, bundles, saveBundle, deleteBundle, startPlay, openGame } = useStore();
-  const [name, setName] = useState("");
-  const [sel, setSel] = useState<string[]>([]);
-  const [error, setError] = useState("");
-
-  const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-
-  return (
-    <Wrap title="Собрать набор (Бандл)" sub="Объедините несколько игр в коллекцию быстрого запуска">
-      {games.length === 0 ? (
-        <EmptyStub title="Пока игр нет — добавьте первую игру через панель администратора" text="Когда в каталоге появятся игры, вы сможете собрать из них набор.">
-          <AdminEmptyActions />
-        </EmptyStub>
-      ) : (
-        <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-          <div className="glass rounded-2xl p-5">
-            <label className="mb-4 block">
-              <Label>Название набора</Label>
-              <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="Например, «Вечер с историей»" />
-            </label>
-            <Label>Выберите игры ({sel.length})</Label>
-            <div className="grid max-h-[420px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+      {isAdmin && creating && (
+        <div className="glass mb-8 rounded-2xl p-6">
+          <h2 className="mb-4 text-lg font-bold text-white">{t("Конструктор игрового набора", "Bundle Builder")}</h2>
+          <Label>{t("Название набора", "Bundle name")}</Label>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={t("Например: Лучшие аркады недели", "e.g. Best Arcades of the Week")}
+            className="mb-4 w-full rounded-xl border border-white/10 bg-slate-950/70 px-4 py-2.5 text-sm text-white outline-none focus:border-sky"
+          />
+          <Label>{t("Выберите минимум 2 игры из каталога", "Select at least 2 games")}</Label>
+          {!games.length ? (
+            <p className="text-sm text-slate-400">{t("Сначала добавьте игры в каталог.", "Add games to the catalog first.")}</p>
+          ) : (
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {games.map((g) => {
-                const on = sel.includes(g.id);
+                const on = picked.includes(g.id);
                 return (
                   <button
                     key={g.id}
+                    type="button"
                     onClick={() => toggle(g.id)}
-                    className={`relative overflow-hidden rounded-xl border-2 text-left transition-all ${on ? "border-amber shadow-[0_0_20px_rgba(255,182,39,0.35)]" : "border-white/10 hover:border-sky/50"}`}
+                    className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition ${
+                      on ? "border-sky bg-sky/15 text-white" : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                    }`}
                   >
-                    <Cover game={g} className="aspect-[4/3] w-full" />
-                    <span className="block truncate bg-night/90 px-2 py-1.5 text-xs font-semibold text-white">{g.title}</span>
-                    {on && <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-amber text-sm font-black text-night">✓</span>}
+                    <span className="truncate font-semibold">{g.title}</span>
+                    <span className="text-xs font-bold text-sky">{on ? "✓" : formatPrice(g.price)}</span>
                   </button>
-                );
-              })}
-            </div>
-            {error && <p className="mt-3 rounded-lg bg-rose-500/10 px-3 py-2 text-sm text-rose-300">{error}</p>}
-            <button
-              className="btn btn-amber mt-4 w-full"
-              onClick={() => {
-                const r = saveBundle(name, sel);
-                if (r.ok) {
-                  setName("");
-                  setSel([]);
-                  setError("");
-                } else setError(r.error ?? "");
-              }}
-            >
-              📦 Создать набор
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            <h3 className="text-lg font-bold text-white">Ваши наборы</h3>
-            {bundles.length === 0 && <p className="glass rounded-2xl p-5 text-sm text-slate-400">Наборов пока нет. Выберите игры слева и создайте первый.</p>}
-            {bundles.map((b) => {
-              const items = b.gameIds.map((id) => games.find((g) => g.id === id)).filter((g) => !!g);
-              return (
-                <div key={b.id} className="glass rounded-2xl p-4">
-                  <div className="mb-3 flex items-center justify-between gap-2">
-                    <p className="truncate font-bold text-white">📦 {b.name}</p>
-                    <button className="text-slate-500 hover:text-rose-400" onClick={() => deleteBundle(b.id)} aria-label="Удалить набор">🗑️</button>
-                  </div>
-                  <ul className="mb-3 space-y-1.5">
-                    {items.map((g) => (
-                      <li key={g.id} className="flex items-center gap-2 rounded-lg bg-white/5 px-2 py-1.5">
-                        <Cover game={g} className="h-8 w-8 shrink-0 rounded-md" />
-                        <button onClick={() => openGame(g.id)} className="min-w-0 flex-1 truncate text-left text-sm text-white hover:text-sky">{g.title}</button>
-                        <button onClick={() => startPlay(g)} className="btn btn-primary !px-2.5 !py-1 !text-xs" disabled={!g.playUrl}>▶</button>
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    className="btn btn-primary w-full !py-2"
-                    disabled={items.length === 0}
-                    onClick={() => items.forEach((g) => g && startPlay(g))}
-                  >
-                    ⚡ Быстрый запуск всех игр
-                  </button>
-                </div>
-              );
-            })}
-            <p className="text-xs text-slate-500">Если браузер блокирует всплывающие окна при запуске набора, разрешите их для этого сайта или запускайте игры по одной кнопкой ▶.</p>
-          </div>
-        </div>
-      )}
-    </Wrap>
-  );
-}
-
-/* ---------------- Отзывы и идеи ---------------- */
-export function FeedbackView() {
-  const { reviews, ideas, games, currentUser, addIdea, deleteIdea, deleteReview, isAdmin, openGame, setAuthMode } = useStore();
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const fmt = (t: number) => new Date(t).toLocaleDateString("ru-RU");
-
-  return (
-    <Wrap title="Отзывы и идеи" sub="Отзывы игроков, наигравших 10+ минут, и предложения по развитию платформы">
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="mb-3 text-lg font-bold text-white">⭐ Последние отзывы</h3>
-          {reviews.length === 0 ? (
-            <p className="glass rounded-2xl p-5 text-sm text-slate-400">Отзывов пока нет. Наиграйте в любую игру 10 минут и оставьте первую оценку!</p>
-          ) : (
-            <div className="space-y-3">
-              {reviews.slice(0, 30).map((r) => {
-                const g = games.find((x) => x.id === r.gameId);
-                return (
-                  <div key={r.id} className="glass rounded-2xl p-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-bold text-white">{r.nickname}</span>
-                      <Stars value={r.stars} size={14} />
-                      <span className="ml-auto text-xs text-slate-500">{fmt(r.createdAt)}</span>
-                    </div>
-                    {g && (
-                      <button onClick={() => openGame(g.id)} className="text-xs font-semibold text-sky hover:underline">
-                        {g.title}
-                      </button>
-                    )}
-                    <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{r.text}</p>
-                    {isAdmin && (
-                      <button className="mt-2 text-xs text-rose-400 hover:underline" onClick={() => deleteReview(r.id)}>Удалить отзыв</button>
-                    )}
-                  </div>
                 );
               })}
             </div>
           )}
+          <div className="mt-5 flex justify-end">
+            <button
+              type="button"
+              onClick={create}
+              className="rounded-xl bg-gradient-to-r from-sky to-cobalt px-6 py-2.5 text-sm font-bold text-slate-950"
+            >
+              {t("Опубликовать набор", "Publish Bundle")}
+            </button>
+          </div>
         </div>
+      )}
 
-        <div>
-          <h3 className="mb-3 text-lg font-bold text-white">💡 Идеи для платформы</h3>
-          <div className="glass mb-4 rounded-2xl p-4">
-            {currentUser ? (
-              <>
-                <textarea className="field min-h-[90px]" value={text} onChange={(e) => setText(e.target.value)} placeholder="Какую игру или функцию вы хотите увидеть в CoreArcade?" />
-                {error && <p className="mt-2 text-sm text-rose-300">{error}</p>}
-                <button
-                  className="btn btn-primary mt-3"
-                  onClick={() => {
-                    const r = addIdea(text);
-                    if (r.ok) {
-                      setText("");
-                      setError("");
-                    } else setError(r.error ?? "");
-                  }}
-                >
-                  Отправить идею
-                </button>
-              </>
-            ) : (
-              <div className="text-center">
-                <p className="mb-3 text-sm text-slate-400">Чтобы предложить идею, войдите в аккаунт.</p>
-                <button className="btn btn-primary" onClick={() => setAuthMode("login")}>Войти</button>
-              </div>
-            )}
-          </div>
-          <div className="space-y-3">
-            {ideas.map((i) => (
-              <div key={i.id} className="glass rounded-2xl p-4">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-white">{i.nickname}</span>
-                  <span className="ml-auto text-xs text-slate-500">{fmt(i.createdAt)}</span>
+      {!bundles.length ? (
+        <EmptyStub
+          title={t("Подборки скоро появятся", "Collections coming soon")}
+          text={t(
+            "Игровые наборы создаются администрацией из опубликованных игр каталога.",
+            "Game bundles are curated by administrators from published catalog games."
+          )}
+        />
+      ) : (
+        <div className="space-y-6">
+          {bundles.map((b) => {
+            const list = b.gameIds.map((id) => games.find((g) => g.id === id)).filter((x): x is NonNullable<typeof x> => Boolean(x));
+            return (
+              <div key={b.id} className="glass rounded-3xl p-6">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-bold text-white">{b.name}</h2>
+                    <p className="text-xs text-slate-400">
+                      {t("Игр в наборе:", "Games in bundle:")} {list.length}
+                    </p>
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => deleteBundle(b.id)}
+                      className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-500/20"
+                    >
+                      {t("Удалить набор", "Delete Bundle")}
+                    </button>
+                  )}
                 </div>
-                <p className="mt-1 whitespace-pre-wrap text-sm text-slate-300">{i.text}</p>
-                {(isAdmin || currentUser?.id === i.userId) && (
-                  <button className="mt-2 text-xs text-rose-400 hover:underline" onClick={() => deleteIdea(i.id)}>Удалить</button>
-                )}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                  {list.map((g) => (
+                    <button
+                      key={g.id}
+                      type="button"
+                      onClick={() => openGame(g.id)}
+                      className="group flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-slate-950/60 text-left transition hover:border-sky/40"
+                    >
+                      <div className="relative aspect-[3/4] w-full overflow-hidden">
+                        <Cover game={g} variant="poster" className="h-full w-full transition duration-300 group-hover:scale-105" />
+                      </div>
+                      <div className="p-3">
+                        <div className="line-clamp-1 font-bold text-white group-hover:text-sky">{g.title}</div>
+                        <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
+                          <span className="truncate">{g.genre}</span>
+                          <span className="font-bold text-sky">{formatPrice(g.price)}</span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
               </div>
-            ))}
-            {ideas.length === 0 && <p className="text-sm text-slate-500">Идей пока нет — станьте первым!</p>}
-          </div>
+            );
+          })}
         </div>
-      </div>
-    </Wrap>
+      )}
+    </section>
   );
 }
 
-function Wrap({ title, sub, children }: { title: string; sub: string; children: React.ReactNode }) {
+/* ─────────────────────── Отзывы и идеи ──────────────────────────── */
+
+export function FeedbackView() {
+  const { games, reviews, ideas, currentUser, isAdmin, addIdea, deleteIdea, deleteReview, openGame, setAuthMode, settings } = useStore();
+  const [ideaText, setIdeaText] = useState("");
+  const [err, setErr] = useState("");
+  const [sent, setSent] = useState(false);
+
+  const lang = settings?.language || "ru";
+  const t = (ru: string, en: string) => (lang === "en" ? en : ru);
+
+  function submitIdea(e: React.FormEvent) {
+    e.preventDefault();
+    const res = addIdea(ideaText);
+    if (!res.ok) {
+      setErr(res.error || t("Ошибка", "Error"));
+      return;
+    }
+    setErr("");
+    setIdeaText("");
+    setSent(true);
+    setTimeout(() => setSent(false), 3000);
+  }
+
   return (
-    <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-      <div className="mb-6">
-        <h2 className="text-3xl font-black text-white">{title}</h2>
-        <p className="text-slate-400">{sub}</p>
+    <section className="mx-auto max-w-6xl px-4 py-10">
+      <div className="mb-8">
+        <h1 className="text-3xl font-black text-white">{t("Отзывы и идеи сообщества", "Community Reviews & Ideas")}</h1>
+        <p className="mt-1 text-slate-400">
+          {t(
+            "Отзывы об играх публикуются на страницах игр после 10 минут игры. Здесь можно предложить идею для развития CoreArcade.",
+            "Game reviews are posted on game pages after 10 minutes of play. Here you can suggest ideas to improve CoreArcade."
+          )}
+        </p>
       </div>
-      {children}
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold text-white">
+            {t("Последние отзывы об играх", "Latest Game Reviews")} ({reviews.length})
+          </h2>
+          {!reviews.length ? (
+            <div className="glass rounded-2xl p-8 text-center text-sm text-slate-400">
+              {t(
+                "Отзывов пока нет — сыграйте в любую игру 10 минут и поделитесь впечатлением!",
+                "No reviews yet — play any game for 10 minutes and share your thoughts!"
+              )}
+            </div>
+          ) : (
+            reviews.map((r) => {
+              const g = games.find((x) => x.id === r.gameId);
+              return (
+                <div key={r.id} className="glass rounded-2xl p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold text-white">{r.nickname}</span>
+                      {g && (
+                        <>
+                          <span className="mx-2 text-slate-600">→</span>
+                          <button type="button" onClick={() => openGame(g.id)} className="text-sm font-semibold text-sky hover:underline">
+                            {g.title}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Stars value={r.stars} size={14} />
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => deleteReview(r.id)}
+                          className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-xs text-rose-200"
+                        >
+                          {t("Удалить", "Delete")}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-200">{r.text}</p>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="space-y-4">
+          <h2 className="text-xl font-bold text-white">
+            {t("Предложить идею платформы", "Suggest a Platform Idea")} ({ideas.length})
+          </h2>
+          <div className="glass rounded-2xl p-5">
+            {!currentUser ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-300">
+                <span>{t("Войдите в аккаунт, чтобы предложить идею.", "Sign in to submit an idea.")}</span>
+                <button
+                  type="button"
+                  onClick={() => setAuthMode("login")}
+                  className="rounded-xl bg-sky px-4 py-2 text-xs font-bold text-slate-950"
+                >
+                  {t("Войти", "Sign In")}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={submitIdea} className="space-y-3">
+                <Label>{t("Ваше предложение для CoreArcade", "Your suggestion for CoreArcade")}</Label>
+                <textarea
+                  rows={3}
+                  value={ideaText}
+                  onChange={(e) => setIdeaText(e.target.value)}
+                  placeholder={t("Какую функцию, жанр или игру вы хотите увидеть на платформе?", "What feature, genre or game would you like to see?")}
+                  className="w-full rounded-xl border border-white/10 bg-slate-950/70 p-3 text-sm text-white outline-none focus:border-sky"
+                />
+                {err && <p className="text-xs text-rose-300">{err}</p>}
+                {sent && <p className="text-xs text-emerald-300">{t("Спасибо! Идея опубликована.", "Thank you! Idea published.")}</p>}
+                <button
+                  type="submit"
+                  className="rounded-xl bg-gradient-to-r from-sky to-cobalt px-5 py-2 text-sm font-bold text-slate-950"
+                >
+                  {t("Отправить идею", "Submit Idea")}
+                </button>
+              </form>
+            )}
+          </div>
+
+          {ideas.map((i) => (
+            <div key={i.id} className="glass rounded-2xl p-5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-white">{i.nickname}</span>
+                <div className="flex items-center gap-2 text-xs text-slate-400">
+                  <span>{new Date(i.createdAt).toLocaleDateString(lang === "en" ? "en-US" : "ru-RU")}</span>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => deleteIdea(i.id)}
+                      className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-rose-200"
+                    >
+                      {t("Удалить", "Delete")}
+                    </button>
+                  )}
+                </div>
+              </div>
+              <p className="mt-2 text-sm text-slate-200">{i.text}</p>
+            </div>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

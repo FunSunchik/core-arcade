@@ -2,131 +2,150 @@
 
 import { useMemo, useState } from "react";
 import { useStore } from "@/lib/store";
-import { Cover, Stars } from "./ui";
-import { ERAS, STUDIOS, THEMES, plural, type Game } from "@/lib/types";
+import { GENRES, STUDIOS, formatPrice, plural, type Game } from "@/lib/types";
 import { Arkie } from "./Arkie";
+import { ArcadeButton, Cover } from "./ui";
 
 type ShopTab = "overview" | "catalog" | "recommended" | "top10";
 
 function GameCard({ game, rank }: { game: Game; rank?: number }) {
-  const { openGame, getRating, currentUser, isAdmin, setFormGame, deleteGame } = useStore();
+  const {
+    openGame,
+    getRating,
+    currentUser,
+    cart,
+    addToCart,
+    setCartOpen,
+    settings,
+    playSound,
+  } = useStore();
+
+  const isEn = settings?.language === "en";
   const { avg, count } = getRating(game.id);
-  const era = ERAS.find((e) => e.id === game.era);
   const owned = currentUser?.library.includes(game.id) ?? false;
+  const inCart = cart.includes(game.id);
+  const priceLabel = formatPrice(game.price ?? 0, settings?.language);
+
+  const handleCartClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (owned) {
+      playSound("click");
+      openGame(game.id);
+      return;
+    }
+    if (inCart) {
+      playSound("click");
+      setCartOpen(true);
+      return;
+    }
+    addToCart(game.id);
+  };
 
   return (
     <article
-      onClick={() => openGame(game.id)}
-      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1c2541]/80 transition duration-200 hover:-translate-y-1 hover:border-sky/40 hover:shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
+      onClick={() => {
+        playSound("click");
+        openGame(game.id);
+      }}
+      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#1c2541]/85 transition duration-200 hover:-translate-y-1 hover:border-sky/45 hover:shadow-[0_14px_34px_rgba(0,0,0,0.45)]"
     >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[#0b132b]">
-        {game.cover ? (
-          <img
-            src={game.cover}
-            alt={game.title}
-            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-          />
-        ) : (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-sky/20 via-[#1c2541] to-amber/15">
-            <Arkie mood="cool" size={56} />
-          </div>
-        )}
-
-        <div className="absolute inset-0 bg-gradient-to-t from-[#1c2541] via-transparent to-black/30 opacity-85" />
+      {/* Вертикальный постер (формат 3:4) */}
+      <div className="relative w-full overflow-hidden bg-[#0b132b]">
+        <Cover
+          src={game.cover || game.banner}
+          alt={game.title}
+          variant="poster"
+          className="transition duration-300 group-hover:scale-105"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1c2541] via-transparent to-black/30 opacity-90" />
 
         {typeof rank === "number" && (
-          <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-lg bg-amber px-2.5 py-1 text-xs font-black text-[#0b132b] shadow-lg">
-            #{rank} ТОП
+          <div className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-lg bg-amber px-2 py-0.5 text-[11px] font-black text-[#0b132b] shadow-lg sm:px-2.5 sm:py-1 sm:text-xs">
+            #{rank} {isEn ? "TOP" : "ТОП"}
           </div>
         )}
 
         {game.isFan && (
-          <div className="absolute right-2.5 top-2.5 rounded-lg border border-purple-400/30 bg-purple-500/20 px-2 py-0.5 text-[11px] font-semibold text-purple-200 backdrop-blur-sm">
-            Фан-игра
+          <div className="absolute right-2.5 top-2.5 rounded-lg border border-purple-400/30 bg-purple-500/25 px-2 py-0.5 text-[10px] font-semibold text-purple-200 backdrop-blur-sm sm:text-[11px]">
+            {isEn ? "Fan Game" : "Фан-игра"}
           </div>
         )}
 
-        {/* Версия игры в левом нижнем углу карточки */}
-        <div className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-black/70 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-sm">
+        {/* Версия игры в левом нижнем углу постера */}
+        <div className="absolute bottom-2 left-2 rounded-md border border-white/15 bg-black/75 px-1.5 py-0.5 font-mono text-[10px] font-bold text-sky backdrop-blur-sm sm:bottom-2.5 sm:left-2.5 sm:px-2 sm:text-[11px]">
           {game.version?.trim() || "v1.0"}
         </div>
 
-        {owned && (
-          <div className="absolute bottom-2.5 right-2.5 rounded-md border border-emerald-400/30 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 backdrop-blur-sm">
-            В библиотеке
-          </div>
-        )}
+        {/* Бейдж цены в правом нижнем углу постера */}
+        <div
+          className={`absolute bottom-2 right-2 rounded-md border px-2 py-0.5 text-[11px] font-extrabold backdrop-blur-sm sm:bottom-2.5 sm:right-2.5 sm:text-xs ${
+            (game.price ?? 0) === 0
+              ? "border-emerald-400/40 bg-emerald-500/25 text-emerald-200"
+              : "border-amber/40 bg-[#0b132b]/85 text-amber"
+          }`}
+        >
+          {priceLabel}
+        </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
-        <div className="mb-1 flex items-center justify-between gap-2 text-xs text-slate-400">
-          <span className="truncate font-medium text-sky/90">{game.studio || "Независимая студия"}</span>
-          <span>{game.year}</span>
+      {/* Информация об игре */}
+      <div className="flex flex-1 flex-col p-3 sm:p-4">
+        <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-slate-400 sm:text-xs">
+          <span className="truncate font-medium text-sky/90">
+            {game.studio || (isEn ? "Indie Studio" : "Независимая студия")}
+          </span>
+          <span className="shrink-0">{game.year}</span>
         </div>
 
-        <h3 className="line-clamp-1 text-base font-bold text-white transition group-hover:text-sky">
+        <h3 className="line-clamp-1 text-sm font-bold text-white transition group-hover:text-sky sm:text-base">
           {game.title}
         </h3>
 
-        <p className="mt-1.5 line-clamp-2 flex-1 text-xs leading-relaxed text-slate-300/85">
+        <p className="mt-1 line-clamp-2 flex-1 text-[11px] leading-relaxed text-slate-300/85 sm:mt-1.5 sm:text-xs">
           {game.description}
         </p>
 
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-md bg-white/5 px-2 py-0.5 text-[11px] text-slate-300">
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5">
+          <span className="rounded-md bg-white/5 px-2 py-0.5 text-[10px] text-slate-300 sm:text-[11px]">
             {game.genre}
           </span>
-          {era && (
-            <span
-              className="rounded-md px-2 py-0.5 text-[11px] font-medium"
-              style={{ backgroundColor: `${era.color}20`, color: era.color }}
-            >
-              {era.range}
-            </span>
-          )}
-        </div>
 
-        <div className="mt-3.5 flex items-center justify-between border-t border-white/10 pt-3">
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex items-center gap-1 text-[11px] sm:text-xs">
             <span className="text-amber">★</span>
             {avg !== null ? (
               <>
                 <span className="font-bold text-white">{avg.toFixed(1)}</span>
-                <span className="text-slate-400">
+                <span className="hidden text-slate-400 sm:inline">
                   ({count} {plural(count, "отзыв", "отзыва", "отзывов")})
                 </span>
               </>
             ) : (
-              <span className="text-slate-400">Нет оценок</span>
+              <span className="text-slate-400">—</span>
             )}
           </div>
+        </div>
 
-          {isAdmin ? (
-            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-              <button
-                type="button"
-                onClick={() => setFormGame(game)}
-                title="Редактировать"
-                className="rounded-lg bg-white/10 px-2 py-1 text-xs text-slate-200 hover:bg-sky hover:text-[#0b132b]"
-              >
-                ✏️
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm(`Удалить игру «${game.title}»?`)) deleteGame(game.id);
-                }}
-                title="Удалить"
-                className="rounded-lg bg-white/10 px-2 py-1 text-xs text-rose-300 hover:bg-rose-500 hover:text-white"
-              >
-                🗑️
-              </button>
-            </div>
-          ) : (
-            <span className="text-xs font-semibold text-sky group-hover:translate-x-0.5 transition">
-              Открыть →
-            </span>
-          )}
+        {/* Кнопка корзины / библиотеки */}
+        <div className="mt-3 border-t border-white/10 pt-2.5">
+          <ArcadeButton
+            type="button"
+            variant={owned ? "ghost" : inCart ? "amber" : "primary"}
+            sound={owned ? "click" : "coin"}
+            onClick={handleCartClick}
+            className="w-full justify-center py-1.5 text-xs sm:py-2"
+          >
+            {owned
+              ? isEn
+                ? "✅ In Library"
+                : "✅ В библиотеке"
+              : inCart
+              ? isEn
+                ? "🛍️ In Cart"
+                : "🛍️ В корзине"
+              : isEn
+              ? `🛒 Add (${priceLabel})`
+              : `🛒 В корзину • ${priceLabel}`}
+          </ArcadeButton>
         </div>
       </div>
     </article>
@@ -134,16 +153,18 @@ function GameCard({ game, rank }: { game: Game; rank?: number }) {
 }
 
 export default function Catalog() {
-  const { games, users, reviews, currentUser, getRating, openGame, isAdmin, setFormGame } = useStore();
+  const { games, users, reviews, currentUser, getRating, openGame, settings, playSound } = useStore();
+  const isEn = settings?.language === "en";
+
   const [tab, setTab] = useState<ShopTab>("overview");
   const [query, setQuery] = useState("");
   const [studio, setStudio] = useState("all");
   const [genre, setGenre] = useState("all");
-  const [era, setEra] = useState("all");
-  const [sort, setSort] = useState<"newest" | "rating" | "year">("newest");
+  const [priceFilter, setPriceFilter] = useState<"all" | "free" | "paid">("all");
+  const [sort, setSort] = useState<"newest" | "rating" | "price_asc">("newest");
 
   const allGenres = useMemo(() => {
-    const s = new Set<string>(THEMES);
+    const s = new Set<string>(GENRES);
     for (const g of games) if (g.genre) s.add(g.genre);
     return Array.from(s);
   }, [games]);
@@ -154,7 +175,7 @@ export default function Catalog() {
     return Array.from(s);
   }, [games]);
 
-  // Умные рекомендации на основе запусков и библиотеки пользователя
+  // Персональные рекомендации на основе запусков и библиотеки игрока
   const recommendedGames = useMemo(() => {
     if (!games.length) return [];
     const genreScores: Record<string, number> = {};
@@ -198,7 +219,7 @@ export default function Catalog() {
       .map((x) => x.game);
   }, [games, currentUser, getRating]);
 
-  // Топ-10 игр месяца (рейтинг + отзывы + время игроков)
+  // Топ-10 игр месяца
   const top10Games = useMemo(() => {
     const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
     return [...games]
@@ -210,7 +231,8 @@ export default function Catalog() {
           : 0;
         let totalSeconds = 0;
         for (const u of users) totalSeconds += u.playtime[g.id] || 0;
-        const popularityScore = avg * 12 + recentReviews.length * 6 + gameReviews.length * 3 + Math.min(30, totalSeconds / 60);
+        const popularityScore =
+          avg * 12 + recentReviews.length * 6 + gameReviews.length * 3 + Math.min(30, totalSeconds / 60);
         return { game: g, popularityScore };
       })
       .sort((a, b) => b.popularityScore - a.popularityScore)
@@ -225,32 +247,31 @@ export default function Catalog() {
       .filter((g) => {
         if (studio !== "all" && g.studio !== studio) return false;
         if (genre !== "all" && g.genre !== genre) return false;
-        if (era !== "all" && g.era !== era) return false;
+        if (priceFilter === "free" && (g.price ?? 0) > 0) return false;
+        if (priceFilter === "paid" && (g.price ?? 0) === 0) return false;
         if (q && !`${g.title} ${g.studio} ${g.genre} ${g.description}`.toLowerCase().includes(q)) return false;
         return true;
       })
       .sort((a, b) => {
-        if (sort === "rating") {
-          return (getRating(b.id).avg ?? 0) - (getRating(a.id).avg ?? 0);
-        }
-        if (sort === "year") return b.year - a.year;
+        if (sort === "rating") return (getRating(b.id).avg ?? 0) - (getRating(a.id).avg ?? 0);
+        if (sort === "price_asc") return (a.price ?? 0) - (b.price ?? 0);
         return b.createdAt - a.createdAt;
       });
-  }, [games, query, studio, genre, era, sort, getRating]);
+  }, [games, query, studio, genre, priceFilter, sort, getRating]);
 
-  const newestGames = useMemo(() => [...games].sort((a, b) => b.createdAt - a.createdAt).slice(0, 6), [games]);
+  const newestGames = useMemo(() => [...games].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8), [games]);
 
   const tabs: { id: ShopTab; label: string; badge?: string }[] = [
-    { id: "overview", label: "✨ Обзор" },
-    { id: "catalog", label: "🗂️ Каталог", badge: String(games.length) },
-    { id: "recommended", label: "🎯 Для вас" },
-    { id: "top10", label: "🏆 Топ-10 месяца" },
+    { id: "overview", label: isEn ? "✨ Featured" : "✨ Обзор" },
+    { id: "catalog", label: isEn ? "🗂️ Catalog" : "🗂️ Каталог", badge: String(games.length) },
+    { id: "recommended", label: isEn ? "🎯 For You" : "🎯 Для вас" },
+    { id: "top10", label: isEn ? "🏆 Top 10" : "🏆 Топ-10 месяца" },
   ];
 
   return (
-    <section id="catalog" className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+    <section id="catalog" className="mx-auto max-w-7xl px-3 py-6 sm:px-6 sm:py-8">
       {/* Панель вкладок магазина */}
-      <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4 sm:mb-8">
         <div className="flex flex-wrap items-center gap-2">
           {tabs.map((t) => {
             const active = tab === t.id;
@@ -258,8 +279,11 @@ export default function Catalog() {
               <button
                 key={t.id}
                 type="button"
-                onClick={() => setTab(t.id)}
-                className={`flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition ${
+                onClick={() => {
+                  playSound("click");
+                  setTab(t.id);
+                }}
+                className={`flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:px-4 sm:py-2.5 sm:text-sm ${
                   active
                     ? "bg-gradient-to-r from-sky to-cyan-400 text-[#0b132b] shadow-[0_0_20px_rgba(56,189,248,0.35)]"
                     : "border border-white/10 bg-[#1c2541]/70 text-slate-200 hover:border-sky/40 hover:text-white"
@@ -268,7 +292,7 @@ export default function Catalog() {
                 <span>{t.label}</span>
                 {t.badge && (
                   <span
-                    className={`rounded-md px-1.5 py-0.5 text-xs ${
+                    className={`rounded-md px-1.5 py-0.5 text-[11px] ${
                       active ? "bg-[#0b132b]/20 text-[#0b132b]" : "bg-white/10 text-slate-300"
                     }`}
                   >
@@ -279,54 +303,44 @@ export default function Catalog() {
             );
           })}
         </div>
-
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={() => setFormGame("new")}
-            className="rounded-xl bg-amber px-4 py-2.5 text-sm font-bold text-[#0b132b] shadow-lg transition hover:brightness-110"
-          >
-            + Добавить игру
-          </button>
-        )}
       </div>
 
-      {/* Если игр в каталоге пока нет */}
+      {/* Если каталог пока пуст */}
       {games.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-3xl border border-white/10 bg-[#1c2541]/50 px-6 py-16 text-center">
           <Arkie mood="happy" size={88} />
-          <h3 className="mt-4 text-xl font-bold text-white">Каталог CoreArcade пока пуст</h3>
+          <h3 className="mt-4 text-xl font-bold text-white">
+            {isEn ? "CoreArcade Store is empty" : "Каталог CoreArcade пока пуст"}
+          </h3>
           <p className="mt-2 max-w-md text-sm text-slate-300">
-            Арки уже разогрел игровые серверы! Администратор может добавить первую игру прямо сейчас.
+            {isEn
+              ? "Arkie is warming up the servers! New games are coming soon."
+              : "Арки уже разогрел игровые серверы! Скоро здесь появятся первые релизы."}
           </p>
-          {isAdmin && (
-            <button
-              type="button"
-              onClick={() => setFormGame("new")}
-              className="mt-5 rounded-xl bg-sky px-5 py-2.5 text-sm font-bold text-[#0b132b] hover:brightness-110"
-            >
-              + Добавить первую игру
-            </button>
-          )}
         </div>
       ) : (
         <>
           {/* ВКЛАДКА 1: ОБЗОР */}
           {tab === "overview" && (
-            <div className="space-y-10">
+            <div className="space-y-8 sm:space-y-10">
               {recommendedGames[0] && (
                 <div
-                  onClick={() => openGame(recommendedGames[0].id)}
-                  className="group relative cursor-pointer overflow-hidden rounded-3xl border border-sky/25 bg-gradient-to-r from-[#1c2541] via-[#16203c] to-[#0b132b] p-6 sm:p-8"
+                  onClick={() => {
+                    playSound("click");
+                    openGame(recommendedGames[0].id);
+                  }}
+                  className="group relative cursor-pointer overflow-hidden rounded-3xl border border-sky/25 bg-gradient-to-r from-[#1c2541] via-[#16203c] to-[#0b132b] p-5 sm:p-8"
                 >
                   <div className="grid items-center gap-6 md:grid-cols-12">
                     <div className="md:col-span-7">
                       <div className="inline-flex items-center gap-2 rounded-full border border-amber/30 bg-amber/15 px-3 py-1 text-xs font-bold text-amber">
-                        <span>★ Выбор CoreArcade</span>
+                        <span>★ {isEn ? "CoreArcade Choice" : "Выбор CoreArcade"}</span>
                         <span>•</span>
                         <span className="font-mono">{recommendedGames[0].version || "v1.0"}</span>
+                        <span>•</span>
+                        <span>{formatPrice(recommendedGames[0].price ?? 0, settings?.language)}</span>
                       </div>
-                      <h2 className="mt-3 text-2xl font-black text-white sm:text-3xl group-hover:text-sky transition">
+                      <h2 className="mt-3 text-2xl font-black text-white transition group-hover:text-sky sm:text-3xl">
                         {recommendedGames[0].title}
                       </h2>
                       <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-slate-300">
@@ -334,26 +348,22 @@ export default function Catalog() {
                       </p>
                       <div className="mt-5 flex flex-wrap items-center gap-3">
                         <span className="rounded-xl bg-sky px-5 py-2.5 text-sm font-bold text-[#0b132b]">
-                          Смотреть страницу игры →
+                          {isEn ? "Open Game Page →" : "Смотреть страницу игры →"}
                         </span>
                         <span className="text-xs text-slate-400">
-                          Студия: <strong className="text-slate-200">{recommendedGames[0].studio}</strong>
+                          {isEn ? "Studio:" : "Студия:"}{" "}
+                          <strong className="text-slate-200">{recommendedGames[0].studio}</strong>
                         </span>
                       </div>
                     </div>
                     <div className="md:col-span-5">
-                      <div className="relative aspect-video overflow-hidden rounded-2xl border border-white/15 bg-[#0b132b] shadow-2xl">
-                        {recommendedGames[0].cover ? (
-                          <img
-                            src={recommendedGames[0].cover}
-                            alt={recommendedGames[0].title}
-                            className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
-                          />
-                        ) : (
-                          <div className="flex h-full items-center justify-center">
-                            <Arkie mood="stars" size={76} />
-                          </div>
-                        )}
+                      <div className="overflow-hidden rounded-2xl border border-white/15 bg-[#0b132b] shadow-2xl">
+                        <Cover
+                          src={recommendedGames[0].banner || recommendedGames[0].cover}
+                          alt={recommendedGames[0].title}
+                          variant="banner"
+                          className="transition duration-300 group-hover:scale-105"
+                        />
                       </div>
                     </div>
                   </div>
@@ -362,16 +372,22 @@ export default function Catalog() {
 
               <div>
                 <div className="mb-4 flex items-center justify-between">
-                  <h3 className="text-xl font-bold text-white">🔥 Свежие релизы</h3>
+                  <h3 className="text-lg font-bold text-white sm:text-xl">
+                    🔥 {isEn ? "Fresh Releases" : "Свежие релизы"}
+                  </h3>
                   <button
                     type="button"
-                    onClick={() => setTab("catalog")}
-                    className="text-sm font-semibold text-sky hover:underline"
+                    onClick={() => {
+                      playSound("click");
+                      setTab("catalog");
+                    }}
+                    className="text-xs font-semibold text-sky hover:underline sm:text-sm"
                   >
-                    Весь каталог ({games.length}) →
+                    {isEn ? `Full catalog (${games.length}) →` : `Весь каталог (${games.length}) →`}
                   </button>
                 </div>
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                {/* По 2 вертикальных постера в ряд на телефоне, 3-4 на десктопе */}
+                <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
                   {newestGames.map((g) => (
                     <GameCard key={g.id} game={g} />
                   ))}
@@ -381,17 +397,22 @@ export default function Catalog() {
               {top10Games.length > 0 && (
                 <div>
                   <div className="mb-4 flex items-center justify-between">
-                    <h3 className="text-xl font-bold text-white">🏆 Лидеры месяца</h3>
+                    <h3 className="text-lg font-bold text-white sm:text-xl">
+                      🏆 {isEn ? "Monthly Leaders" : "Лидеры месяца"}
+                    </h3>
                     <button
                       type="button"
-                      onClick={() => setTab("top10")}
-                      className="text-sm font-semibold text-amber hover:underline"
+                      onClick={() => {
+                        playSound("click");
+                        setTab("top10");
+                      }}
+                      className="text-xs font-semibold text-amber hover:underline sm:text-sm"
                     >
-                      Открыть Топ-10 →
+                      {isEn ? "Open Top 10 →" : "Открыть Топ-10 →"}
                     </button>
                   </div>
-                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {top10Games.slice(0, 3).map((g, idx) => (
+                  <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
+                    {top10Games.slice(0, 4).map((g, idx) => (
                       <GameCard key={g.id} game={g} rank={idx + 1} />
                     ))}
                   </div>
@@ -408,7 +429,7 @@ export default function Catalog() {
                   type="text"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Поиск по названию, студии..."
+                  placeholder={isEn ? "Search by title, studio..." : "Поиск по названию, студии..."}
                   className="rounded-xl border border-white/10 bg-[#0b132b] px-3.5 py-2 text-sm text-white placeholder-slate-400 outline-none focus:border-sky"
                 />
                 <select
@@ -416,7 +437,7 @@ export default function Catalog() {
                   onChange={(e) => setGenre(e.target.value)}
                   className="rounded-xl border border-white/10 bg-[#0b132b] px-3 py-2 text-sm text-white outline-none focus:border-sky"
                 >
-                  <option value="all">Все жанры</option>
+                  <option value="all">{isEn ? "All genres" : "Все жанры"}</option>
                   {allGenres.map((gn) => (
                     <option key={gn} value={gn}>
                       {gn}
@@ -428,7 +449,7 @@ export default function Catalog() {
                   onChange={(e) => setStudio(e.target.value)}
                   className="rounded-xl border border-white/10 bg-[#0b132b] px-3 py-2 text-sm text-white outline-none focus:border-sky"
                 >
-                  <option value="all">Все студии</option>
+                  <option value="all">{isEn ? "All studios" : "Все студии"}</option>
                   {allStudios.map((st) => (
                     <option key={st} value={st}>
                       {st}
@@ -436,46 +457,46 @@ export default function Catalog() {
                   ))}
                 </select>
                 <select
-                  value={era}
-                  onChange={(e) => setEra(e.target.value)}
+                  value={priceFilter}
+                  onChange={(e) => setPriceFilter(e.target.value as "all" | "free" | "paid")}
                   className="rounded-xl border border-white/10 bg-[#0b132b] px-3 py-2 text-sm text-white outline-none focus:border-sky"
                 >
-                  <option value="all">Все эпохи</option>
-                  {ERAS.map((er) => (
-                    <option key={er.id} value={er.id}>
-                      {er.name} ({er.range})
-                    </option>
-                  ))}
+                  <option value="all">{isEn ? "Any price" : "Любая цена"}</option>
+                  <option value="free">{isEn ? "Free (0 ₽)" : "Бесплатные (0 ₽)"}</option>
+                  <option value="paid">{isEn ? "Paid" : "Платные"}</option>
                 </select>
                 <select
                   value={sort}
-                  onChange={(e) => setSort(e.target.value as "newest" | "rating" | "year")}
+                  onChange={(e) => setSort(e.target.value as "newest" | "rating" | "price_asc")}
                   className="rounded-xl border border-white/10 bg-[#0b132b] px-3 py-2 text-sm text-white outline-none focus:border-sky"
                 >
-                  <option value="newest">Сначала новые</option>
-                  <option value="rating">По оценкам игроков</option>
-                  <option value="year">По году выхода</option>
+                  <option value="newest">{isEn ? "Newest first" : "Сначала новые"}</option>
+                  <option value="rating">{isEn ? "Top rated" : "По оценкам игроков"}</option>
+                  <option value="price_asc">{isEn ? "Price: low to high" : "Сначала дешевле"}</option>
                 </select>
               </div>
 
               {filteredCatalog.length === 0 ? (
                 <div className="rounded-2xl border border-white/10 bg-[#1c2541]/40 p-10 text-center">
-                  <p className="text-base font-semibold text-white">По этим фильтрам игр не найдено</p>
+                  <p className="text-base font-semibold text-white">
+                    {isEn ? "No games match these filters" : "По этим фильтрам игр не найдено"}
+                  </p>
                   <button
                     type="button"
                     onClick={() => {
+                      playSound("click");
                       setQuery("");
                       setGenre("all");
                       setStudio("all");
-                      setEra("all");
+                      setPriceFilter("all");
                     }}
                     className="mt-3 rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-sky hover:bg-white/15"
                   >
-                    Сбросить фильтры
+                    {isEn ? "Reset filters" : "Сбросить фильтры"}
                   </button>
                 </div>
               ) : (
-                <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
                   {filteredCatalog.map((g) => (
                     <GameCard key={g.id} game={g} />
                   ))}
@@ -490,16 +511,21 @@ export default function Catalog() {
               <div className="mb-6 flex items-center gap-4 rounded-2xl border border-sky/25 bg-[#1c2541]/70 p-4">
                 <Arkie mood="search" size={56} />
                 <div>
-                  <h3 className="text-base font-bold text-white">Персональная подборка от Арки</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {isEn ? "Personal Picks by Arkie" : "Персональная подборка от Арки"}
+                  </h3>
                   <p className="text-xs text-slate-300">
                     {currentUser
-                      ? "Алгоритм анализирует жанры и студии игр, которые вы запускаете или добавляете в библиотеку, и подбирает похожие проекты."
+                      ? isEn
+                        ? "Arkie analyzes the genres and studios you play most to recommend matching titles."
+                        : "Алгоритм анализирует жанры и студии игр, которые вы запускаете или добавляете в библиотеку, и подбирает похожие проекты."
+                      : isEn
+                      ? "Sign in and play games so Arkie can learn your favorite genres."
                       : "Войдите в аккаунт и запускайте игры — Арки изучит ваши любимые жанры и соберёт личные рекомендации."}
                   </p>
                 </div>
               </div>
-
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
                 {recommendedGames.map((g) => (
                   <GameCard key={g.id} game={g} />
                 ))}
@@ -513,14 +539,17 @@ export default function Catalog() {
               <div className="mb-6 flex items-center gap-4 rounded-2xl border border-amber/30 bg-amber/10 p-4">
                 <Arkie mood="stars" size={56} />
                 <div>
-                  <h3 className="text-base font-bold text-white">Топ-10 лучших игр месяца на CoreArcade</h3>
+                  <h3 className="text-base font-bold text-white">
+                    {isEn ? "Top 10 Games of the Month" : "Топ-10 лучших игр месяца на CoreArcade"}
+                  </h3>
                   <p className="text-xs text-slate-300">
-                    Рейтинг формируется автоматически на основе оценок игроков, свежих отзывов и проведённого времени в играх.
+                    {isEn
+                      ? "Ranked automatically by player ratings, recent reviews, and total playtime."
+                      : "Рейтинг формируется автоматически на основе оценок игроков, свежих отзывов и проведённого времени в играх."}
                   </p>
                 </div>
               </div>
-
-              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4">
                 {top10Games.map((g, i) => (
                   <GameCard key={g.id} game={g} rank={i + 1} />
                 ))}
@@ -530,55 +559,5 @@ export default function Catalog() {
         </>
       )}
     </section>
-  );
-}
-export function AdminEmptyActions() {
-  const { isAdmin, setFormGame } = useStore();
-  if (!isAdmin) return null;
-  return (
-    <div className="mt-4 flex justify-center">
-      <button
-        type="button"
-        onClick={() => setFormGame("new")}
-        className="rounded-xl bg-gradient-to-r from-amber to-[#f97316] px-4 py-2 text-xs font-extrabold text-[#0b132b] transition hover:brightness-110"
-      >
-        + Добавить первую игру
-      </button>
-    </div>
-  );
-}
-
-        export function GameGrid({ items, games, showMinutes }: { items?: Game[]; games?: Game[]; showMinutes?: boolean }) {
-  const { openGame, getRating, secondsPlayed } = useStore();
-  const list = games ?? items ?? [];
-  return (
-    <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-      {list.map((g) => {
-        const rating = getRating(g.id);
-        const mins = Math.round(secondsPlayed(g.id) / 60);
-        return (
-          <article key={g.id} onClick={() => openGame(g.id)} className="group cursor-pointer overflow-hidden rounded-2xl border border-white/10 bg-[#121933]/80 transition hover:-translate-y-1 hover:border-sky/40 hover:shadow-xl">
-            <div className="relative h-44 w-full overflow-hidden bg-[#0b132b]">
-             <Cover game={g} className="h-full w-full object-cover transition duration-300 group-hover:scale-105" />
-              <span className="absolute bottom-2.5 left-2.5 rounded-md border border-white/15 bg-[#0b132b]/85 px-2 py-0.5 font-mono text-[11px] font-bold text-sky backdrop-blur-md">
-                {g.version || "v1.0"}
-              </span>
-            </div>
-            <div className="p-4">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
-                <span>{g.studio}</span>
-                <span>{g.genre} • {g.year}</span>
-              </div>
-              <h3 className="mt-1 line-clamp-1 text-base font-extrabold text-white group-hover:text-sky">{g.title}</h3>
-              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{g.description}</p>
-              <div className="mt-3 flex items-center justify-between border-t border-white/10 pt-2.5 text-xs">
-                <Stars value={rating.avg ?? 0} />
-                <span className="font-bold text-sky">{showMinutes && mins > 0 ? `${mins} мин • `: ""}Открыть →</span>
-              </div>
-            </div>
-          </article>
-        );
-      })}
-    </div>
   );
 }

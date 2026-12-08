@@ -49,6 +49,19 @@ body::before {
   backdrop-filter: blur(10px);
 }
 
+.pixel-btn:hover:not(:disabled),
+.btn:hover:not(:disabled) {
+  border-radius: 0px !important;
+  box-shadow: 3px 3px 0px rgba(63, 182, 255, 0.8) !important;
+  outline: 2px solid rgba(63, 182, 255, 0.55);
+}
+
+.pixel-btn:active:not(:disabled),
+.btn:active:not(:disabled) {
+  transform: translate(2px, 2px) !important;
+  box-shadow: 1px 1px 0px rgba(63, 182, 255, 0.8) !important;
+}
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -58,50 +71,38 @@ body::before {
   padding: 0.6rem 1.1rem;
   font-weight: 600;
   font-size: 0.9rem;
-  transition: transform 0.15s, box-shadow 0.2s, background 0.2s, opacity 0.2s;
+  transition: transform 0.12s, box-shadow 0.15s, background 0.2s, border-radius 0.12s, opacity 0.2s;
   cursor: pointer;
   white-space: nowrap;
 }
-.btn:active {
-  transform: translateY(1px) scale(0.99);
-}
+
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
 .btn-primary {
   background: linear-gradient(135deg, #3fb6ff, #2b7fff);
   color: #04101f;
   box-shadow: 0 6px 20px rgba(63, 182, 255, 0.3);
 }
-.btn-primary:hover:not(:disabled) {
-  box-shadow: 0 8px 28px rgba(63, 182, 255, 0.5);
-  transform: translateY(-1px);
-}
+
 .btn-amber {
   background: linear-gradient(135deg, #ffc94d, #ff9f1a);
   color: #1d1200;
   box-shadow: 0 6px 20px rgba(255, 182, 39, 0.28);
 }
-.btn-amber:hover:not(:disabled) {
-  box-shadow: 0 8px 28px rgba(255, 182, 39, 0.5);
-  transform: translateY(-1px);
-}
+
 .btn-ghost {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #e6edf7;
 }
-.btn-ghost:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-}
+
 .btn-danger {
   background: rgba(255, 80, 90, 0.14);
   border: 1px solid rgba(255, 90, 100, 0.4);
   color: #ff9aa2;
-}
-.btn-danger:hover:not(:disabled) {
-  background: rgba(255, 80, 90, 0.26);
 }
 
 .field {
@@ -123,67 +124,28 @@ body::before {
 }
 
 @keyframes toast-in {
-  from {
-    opacity: 0;
-    transform: translateX(40px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateX(40px) scale(0.96); }
+  to { opacity: 1; transform: none; }
 }
-.toast-in {
-  animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
-}
+.toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 
 @keyframes fade-up {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: none; }
 }
-.fade-up {
-  animation: fade-up 0.5s ease both;
-}
+.fade-up { animation: fade-up 0.5s ease both; }
 
 @keyframes pulse-core {
-  0%,
-  100% {
-    opacity: 0.85;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.12);
-  }
+  0%, 100% { opacity: 0.85; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.12); }
 }
-.pulse-core {
-  transform-origin: center;
-  animation: pulse-core 2.4s ease-in-out infinite;
-}
+.pulse-core { transform-origin: center; animation: pulse-core 2.4s ease-in-out infinite; }
 
 @keyframes float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
 }
-.float {
-  animation: float 5s ease-in-out infinite;
-}
+.float { animation: float 5s ease-in-out infinite; }
 
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.spin {
-  animation: spin 0.9s linear infinite;
-}
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.9s linear infinite; }

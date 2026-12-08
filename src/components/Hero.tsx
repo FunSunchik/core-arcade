@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useStore } from "@/lib/store";
+import { ArcadeButton } from "./ui";
 
 interface Orb {
   x: number;
@@ -15,13 +16,15 @@ interface Orb {
 
 export default function Hero() {
   const ref = useRef<HTMLCanvasElement>(null);
-  const { games, setView, isAdmin, setFormGame } = useStore();
+  const { games, setView, settings, playSound } = useStore();
+  const isEn = settings?.language === "en";
 
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+
     let w = 0;
     let h = 0;
     let raf = 0;
@@ -48,7 +51,12 @@ export default function Hero() {
       }));
     };
 
-    const stars = Array.from({ length: 70 }, () => ({ x: Math.random(), y: Math.random(), s: Math.random() * 1.4 + 0.3, p: Math.random() * 6 }));
+    const stars = Array.from({ length: 70 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      s: Math.random() * 1.4 + 0.3,
+      p: Math.random() * 6,
+    }));
 
     const draw = (t: number) => {
       ctx.clearRect(0, 0, w, h);
@@ -73,6 +81,7 @@ export default function Hero() {
         if (o.x > w + o.r) o.x = -o.r;
         if (o.y < -o.r) o.y = h + o.r;
         if (o.y > h + o.r) o.y = -o.r;
+
         const g = ctx.createRadialGradient(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.1, o.x, o.y, o.r);
         g.addColorStop(0, `hsla(${o.hue}, 100%, 85%, 0.95)`);
         g.addColorStop(0.5, `hsla(${o.hue}, 95%, 55%, 0.55)`);
@@ -83,7 +92,6 @@ export default function Hero() {
         ctx.fill();
       }
 
-      // линии связи между близкими сферами
       for (let i = 0; i < orbs.length; i++) {
         for (let j = i + 1; j < orbs.length; j++) {
           const dx = orbs[i].x - orbs[j].x;
@@ -115,30 +123,44 @@ export default function Hero() {
     <section className="relative isolate overflow-hidden border-b border-white/10">
       <canvas ref={ref} className="absolute inset-0 -z-10 h-full w-full" />
       <div className="absolute inset-0 -z-10 bg-gradient-to-t from-night via-transparent to-night/30" />
-      <div className="mx-auto flex min-h-[380px] max-w-7xl flex-col items-start justify-center px-4 py-16 sm:px-6 md:min-h-[440px]">
+      <div className="mx-auto flex min-h-[320px] max-w-7xl flex-col items-start justify-center px-4 py-12 sm:px-6 md:min-h-[400px] md:py-16">
         <span className="fade-up mb-4 inline-flex items-center gap-2 rounded-full border border-sky/30 bg-sky/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-sky">
-          ⚡ ХроноШар Games × GalaxyBall Studio
+          ⚡ {isEn ? "CoreArcade Launcher v3.0 • Next-Gen Store" : "CoreArcade v3.0 • Игровая платформа нового поколения"}
         </span>
-        <h1 className="fade-up max-w-3xl text-4xl font-black leading-[1.05] text-white drop-shadow-[0_4px_30px_rgba(63,182,255,0.4)] sm:text-5xl md:text-6xl">
-          <span className="bg-gradient-to-r from-sky via-white to-amber bg-clip-text text-transparent">CoreArcade</span> — Игровая платформа нового поколения!
+
+        <h1 className="fade-up max-w-3xl text-3xl font-black leading-[1.08] text-white drop-shadow-[0_4px_30px_rgba(63,182,255,0.4)] sm:text-5xl md:text-6xl">
+          <span className="bg-gradient-to-r from-sky via-white to-amber bg-clip-text text-transparent">CoreArcade</span>{" "}
+          {isEn ? "— Play, Collect & Explore!" : "— Играй, собирай и открывай миры!"}
         </h1>
-        <p className="fade-up mt-5 max-w-xl text-base text-slate-300 sm:text-lg">
-          Браузерные игры разных жанров и тем — история, космос, аркады с физикой и многое другое. Всё полностью бесплатно.
+
+        <p className="fade-up mt-4 max-w-xl text-sm text-slate-300 sm:mt-5 sm:text-lg">
+          {isEn
+            ? "Indie hits, arcade action, adventures and exclusive browser & desktop games in one modern launcher."
+            : "Инди-хиты, аркадный экшен, приключения и эксклюзивные игры разных жанров в одном современном лаунчере."}
         </p>
-        <div className="fade-up mt-7 flex flex-wrap gap-3">
-          <button className="btn btn-primary" onClick={() => document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" })}>
-            🎮 Открыть каталог {games.length > 0 && `(${games.length})`}
-          </button>
-          <button className="btn btn-ghost" onClick={() => setView("timeline")}>
-            🕰️ Шкала истории
-          </button>
-          {isAdmin && (
-            <button className="btn btn-amber" onClick={() => setFormGame("new")}>
-              + Добавить новую игру
-            </button>
-          )}
+
+        <div className="fade-up mt-6 flex flex-wrap gap-3 sm:mt-7">
+          <ArcadeButton
+            variant="primary"
+            sound="laser"
+            onClick={() => document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" })}
+          >
+            🎮 {isEn ? "Browse Store" : "Открыть витрину"} {games.length > 0 && `(${games.length})`}
+          </ArcadeButton>
+
+          <ArcadeButton
+            variant="ghost"
+            sound="click"
+            onClick={() => {
+              playSound("click");
+              setView("library");
+            }}
+          >
+            📚 {isEn ? "My Library" : "Моя библиотека"}
+          </ArcadeButton>
         </div>
       </div>
     </section>
   );
 }
+

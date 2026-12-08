@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "CoreArcade — Игровая платформа нового поколения",
-  description: "Каталог бесплатных браузерных игр от студий «ХроноШар Games» и «GalaxyBall Studio».",
+  description: "Каталог авторских браузерных и загружаемых игр от студий «ХроноШар Games» и «GalaxyBall Studio».",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
