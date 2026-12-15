@@ -31,7 +31,7 @@ export interface Game {
   studio: string;
   genre: string;
   year: number;
-  price: number; // 0 = Бесплатно (0 ₽)
+  price: number;
   version?: string;
   changelog?: string;
   trailerUrl?: string;
@@ -39,12 +39,24 @@ export interface Game {
   description: string;
   playUrl: string;
   downloadUrl: string;
-  cover: string; // Вертикальный постер (3:4) для витрины магазина
-  banner?: string; // Горизонтальный баннер (16:9) для страницы игры
+  cover: string;
+  banner?: string;
   isFan: boolean;
   systemRequirements?: SystemRequirements;
   languages?: GameLanguageSupport[];
   createdAt: number;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   v4.0 — CoreCoins, инвентарь, адвент-календарь
+   ────────────────────────────────────────────────────────────────────────── */
+export interface UserInventory {
+  costumes: string[];
+  backgrounds: string[];
+  stickers: string[];
+  equippedCostume: string | null;
+  equippedBackground: string | null;
+  placedStickers: { stickerId: string; x: number; y: number }[];
 }
 
 export interface User {
@@ -55,6 +67,12 @@ export interface User {
   createdAt: number;
   library: string[];
   playtime: Record<string, number>;
+  // v4.0
+  coreCoins: number;
+  inventory: UserInventory;
+  openedAdventDays: number[];
+  // v5.0 — вручную разблокированные достижения (для Konami и других секретов)
+  manualAchievements: string[];
 }
 
 export interface Review {
@@ -106,6 +124,7 @@ export interface AppSettings {
   language: AppLanguage;
   soundEnabled: boolean;
   pixelButtons: boolean;
+  snowEnabled: boolean;
 }
 
 export interface PlatformNews {
@@ -116,8 +135,41 @@ export interface PlatformNews {
   badge: string;
 }
 
-export type UserPresenceStatus = "online" | "playing" | "sleep";
+/* ──────────────────────────────────────────────────────────────────────────
+   v4.0 — каталоги товаров (управляются через админку, хранятся в kv_store)
+   ────────────────────────────────────────────────────────────────────────── */
+export interface ArkieCostume {
+  id: string;
+  name: string;
+  price: number; // в CoreCoins
+  icon: string; // эмодзи или короткая подпись
+  imageUrl?: string; // опциональная картинка-превью
+}
 
+export interface MenuBackground {
+  id: string;
+  name: string;
+  price: number;
+  url: string; // dataURL или внешний URL
+}
+
+export interface Sticker {
+  id: string;
+  name: string;
+  price: number;
+  url: string;
+}
+
+export interface NewsItem {
+  id: string;
+  title: string;
+  text: string;
+  imageUrl: string;
+  date: string;
+  badge: string;
+}
+
+export type UserPresenceStatus = "online" | "playing" | "sleep";
 export type SoundEffect = "click" | "coin" | "jump" | "laser" | "chest" | "success" | "error";
 
 export interface EmailJsSettings {
@@ -132,7 +184,6 @@ export interface PlayingSession {
 }
 
 export type ToastKind = "info" | "success" | "error" | "mail";
-
 export interface Toast {
   id: string;
   kind: ToastKind;
@@ -152,7 +203,7 @@ export interface AchievementDef {
 }
 
 export const ACHIEVEMENTS: AchievementDef[] = [
-  { id: "first_step", icon: "🚀", title: "Первый шаг", desc: "Зарегистрировать аккаунт в CoreArcade", check: () => true },
+  { id: "first_step", icon: "🌟", title: "Первый шаг", desc: "Зарегистрировать аккаунт в CoreArcade", check: () => true },
   { id: "collector_1", icon: "🎮", title: "Первая игра", desc: "Добавить 1 игру в свою библиотеку", check: ({ user }) => user.library.length >= 1 },
   { id: "collector_3", icon: "📚", title: "Коллекционер", desc: "Собрать 3 игры в библиотеке", check: ({ user }) => user.library.length >= 3 },
   { id: "collector_5", icon: "🏆", title: "Игровой магнат", desc: "Собрать 5 и больше игр в библиотеке", check: ({ user }) => user.library.length >= 5 },
@@ -167,8 +218,8 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { id: "idea_maker", icon: "💡", title: "Генератор идей", desc: "Предложить идею для улучшения платформы", check: ({ user, ideas }) => ideas.some((i) => i.userId === user.id) },
   { id: "genre_explorer", icon: "🧭", title: "Исследователь жанров", desc: "Сыграть в игры 2 разных жанров", check: ({ user, games }) => new Set(games.filter((g) => (user.playtime[g.id] || 0) > 0).map((g) => g.genre)).size >= 2 },
   { id: "fan_supporter", icon: "💜", title: "Фанат сообщества", desc: "Запустить или добавить фанатскую игру", check: ({ user, games }) => games.some((g) => g.isFan && (user.library.includes(g.id) || (user.playtime[g.id] || 0) > 0)) },
+  { id: "konami_master", icon: "🎮", title: "Знаток Konami", desc: "Ввести секретный код Konami: ↑↑↓↓←→←→BA", check: () => false },
 ];
-
 export const STUDIOS = ["CoreArcade Studio", "GalaxyBall Studio", "Сообщество / Фанаты"];
 export const GENRES = ["Аркады", "Экшен", "Приключения", "Космос", "Стратегии", "Головоломки"];
 export const MIN_REVIEW_SECONDS = 600;
@@ -180,6 +231,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   language: "ru",
   soundEnabled: true,
   pixelButtons: true,
+  snowEnabled: true,
 };
 
 export const ARKIE_JOKES: string[] = [
@@ -203,10 +255,10 @@ export const PLATFORM_NEWS: PlatformNews[] = [
   },
   {
     id: "winter-teaser",
-    badge: "Скоро",
+    badge: "v4.0",
     date: "15 декабря",
-    title: "Анонс: Зимний фестиваль и Адвент-календарь",
-    text: "Готовьтесь к обновлению v4.0: снег, валюта CoreCoins, гардероб костюмов для Арки и ежедневные подарки до 31 декабря!",
+    title: "🎄 Зимний фестиваль и Адвент-календарь!",
+    text: "Снег, валюта CoreCoins, гардероб костюмов для Арки, стикеры, фоны меню и ежедневные подарки с 15 по 31 декабря!",
   },
   {
     id: "launchers-soon",
@@ -216,6 +268,48 @@ export const PLATFORM_NEWS: PlatformNews[] = [
     text: "Скоро вы сможете скачать нативный клиент CoreArcade на компьютер и телефон с облачными сохранениями.",
   },
 ];
+
+/* ──────────────────────────────────────────────────────────────────────────
+   v4.0 — Адвент-календарь: награды за каждый день 15..31 декабря.
+   Тип награды: "coins" | "costume" | "background" | "sticker"
+   Если costume/background/sticker не найден в каталоге — выдаются монеты-компенсация.
+   ────────────────────────────────────────────────────────────────────────── */
+export type AdventRewardType = "coins" | "costume" | "background" | "sticker";
+export interface AdventReward {
+  type: AdventRewardType;
+  amount?: number; // для coins
+  itemId?: string; // id костюма/фона/стикера
+  bonusCoins?: number; // доп. монеты (например, 150 + sticker "star")
+  bonusItemId?: string;
+  bonusItemType?: Exclude<AdventRewardType, "coins">;
+}
+
+export const ADVENT_REWARDS: Record<number, AdventReward> = {
+  15: { type: "coins", amount: 50, bonusItemType: "sticker", bonusItemId: "snowflake", bonusCoins: 0 },
+  16: { type: "coins", amount: 30 },
+  17: { type: "coins", amount: 40 },
+  18: { type: "costume", itemId: "elf" },
+  19: { type: "coins", amount: 50 },
+  20: { type: "background", itemId: "winter_arcade" },
+  21: { type: "coins", amount: 75 },
+  22: { type: "sticker", itemId: "gift" },
+  23: { type: "coins", amount: 60 },
+  24: { type: "costume", itemId: "snowman" },
+  25: { type: "coins", amount: 150, bonusItemType: "sticker", bonusItemId: "star" },
+  26: { type: "coins", amount: 50 },
+  27: { type: "coins", amount: 60 },
+  28: { type: "background", itemId: "neon_cosmos" },
+  29: { type: "coins", amount: 80 },
+  30: { type: "costume", itemId: "santa" },
+  31: { type: "coins", amount: 200, bonusItemType: "sticker", bonusItemId: "fireworks" },
+};
+
+// Компенсация в монетах, если товара нет в каталоге
+export const ADVENT_COMPENSATION: Record<Exclude<AdventRewardType, "coins">, number> = {
+  costume: 60,
+  background: 80,
+  sticker: 40,
+};
 
 export function formatPrice(price?: number, language: AppLanguage = "ru"): string {
   const val = typeof price === "number" && !Number.isNaN(price) ? Math.max(0, Math.round(price)) : 0;

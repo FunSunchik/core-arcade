@@ -1,996 +1,745 @@
 "use client";
+import { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback, type ReactNode } from "react";
+import { ACHIEVEMENTS, ADVENT_COMPENSATION, ADVENT_REWARDS, DEFAULT_SETTINGS, GAMES_LIST, PLATFORM_NEWS, uid, type AchievementDef, type AppLanguage, type AppSettings, type ArkieCostume, type Bundle, type EmailJsSettings, type Game, type Idea, type MenuBackground, type NewsItem, type PlatformNews, type PlayingSession, type PurchaseReceipt, type Review, type SoundEffect, type Sticker, type SupportTicket, type Toast, type ToastKind, type User, type UserInventory, type UserPresenceStatus, type ViewId } from "./types";
+import { play8BitSound } from "./sfx";
 
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
-import {
-  ACHIEVEMENTS,
-  ARKIE_JOKES,
-  DEFAULT_SETTINGS,
-  GAMES_LIST,
-  MIN_REVIEW_SECONDS,
-  PLATFORM_NEWS,
-  uid,
-  type AppSettings,
-  type Bundle,
-  type EmailJsSettings,
-  type Game,
-  type Idea,
-  type PlatformNews,
-  type PlayingSession,
-  type PurchaseReceipt,
-  type Review,
-  type SoundEffect,
-  type SupportTicket,
-  type Toast,
-  type User,
-  type UserPresenceStatus,
-  type ViewId,
-} from "./types";
+function emptyInventory(): UserInventory {
+  return { costumes: ["default"], backgrounds: ["default"], stickers: [], equippedCostume: null, equippedBackground: null, placedStickers: [] };
+}
 
-type Result = { ok: boolean; error?: string };
-export type GameDraft = Omit<Game, "id" | "createdAt"> & { id?: string };
+function migrateUser(u: User): User {
+  return {
+    ...u,
+    coreCoins: typeof u.coreCoins === "number" ? u.coreCoins : 0,
+    inventory: u.inventory ?? emptyInventory(),
+    openedAdventDays: Array.isArray(u.openedAdventDays) ? u.openedAdventDays : [],
+    manualAchievements: Array.isArray(u.manualAchievements) ? u.manualAchievements : [],
+    frames: Array.isArray(u.frames) ? u.frames : ["default"],
+    equippedFrame: u.equippedFrame ?? null,
+    title: u.title ?? null,
+    coreLibrary: Array.isArray(u.coreLibrary) ? u.coreLibrary : [],
+    favoriteGameId: u.favoriteGameId ?? null,
+  };
+}
 
 interface Store {
-  ready: boolean;
-  games: Game[];
-  users: User[];
-  currentUser: User | null;
-  reviews: Review[];
-  ideas: Idea[];
-  bundles: Bundle[];
-  tickets: SupportTicket[];
-  emailjs: EmailJsSettings;
-  isAdmin: boolean;
-  adminToken: string;
-  playing: PlayingSession[];
-  toasts: Toast[];
-  unlockedAchievements: string[];
-
-  // Навигация и модальные окна
-  view: ViewId;
-  setView: (v: ViewId) => void;
-  selectedGameId: string | null;
-  openGame: (id: string | null) => void;
-  authMode: "login" | "register" | null;
-  setAuthMode: (m: "login" | "register" | null) => void;
-  profileOpen: boolean;
-  setProfileOpen: (v: boolean) => void;
-  formGame: Game | "new" | null;
-  setFormGame: (g: Game | "new" | null) => void;
-  emailSettingsOpen: boolean;
-  setEmailSettingsOpen: (v: boolean) => void;
-  adminLoginOpen: boolean;
-  setAdminLoginOpen: (v: boolean) => void;
-  supportOpen: boolean;
-  setSupportOpen: (v: boolean) => void;
-
-  // Новые модальные окна и состояния v3.0
-  cart: string[];
-  cartOpen: boolean;
-  setCartOpen: (v: boolean) => void;
-  lastReceipt: PurchaseReceipt | null;
-  clearReceipt: () => void;
-  addToCart: (gameId: string) => void;
-  removeFromCart: (gameId: string) => void;
-  clearCart: () => void;
-  checkoutCart: () => Result;
-
-  settings: AppSettings;
-  updateSettings: (patch: Partial<AppSettings>) => void;
-  settingsOpen: boolean;
-  setSettingsOpen: (v: boolean) => void;
-
-  searchOpen: boolean;
-  setSearchOpen: (v: boolean) => void;
-
-  newsOpen: boolean;
-  setNewsOpen: (v: boolean) => void;
-  news: PlatformNews[];
+  ready: boolean; view: ViewId; currentUser: User | null; currentUserId: string | null;
+  games: Game[]; reviews: Review[]; ideas: Idea[]; bundles: Bundle[]; news: PlatformNews[];
+  tickets: SupportTicket[]; cart: string[]; lastReceipt: PurchaseReceipt | null;
+  settings: AppSettings; emailjs: EmailJsSettings; playing: PlayingSession[];
+  authMode: "login" | "register" | null; profileOpen: boolean; adminLoginOpen: boolean;
+  emailSettingsOpen: boolean; supportOpen: boolean; formGame: "new" | Game | null;
+  cartOpen: boolean; settingsOpen: boolean; searchOpen: boolean; newsOpen: boolean;
+  isAdmin: boolean; adminToken: string; arkieJoke: string;
+  costumes: ArkieCostume[]; backgrounds: MenuBackground[]; stickers: Sticker[];
+  adventOpen: boolean; wardrobeOpen: boolean; menuDecorOpen: boolean; framesOpen: boolean;
+  arkieMood: string; ambientSoundEnabled: boolean;
+  frames: { id: string; name: string; price: number; iconUrl?: string }[];
   unreadNewsCount: number;
-  markNewsRead: () => void;
-
-  presenceStatus: UserPresenceStatus;
-  arkieJoke: string;
-  nextArkieJoke: () => void;
-  playSound: (effect?: SoundEffect) => void;
-
-  // Уведомления
-  pushToast: (t: Omit<Toast, "id">, ttl?: number) => void;
-  dismissToast: (id: string) => void;
-
-  // Управление играми
-  saveGame: (d: GameDraft) => void;
-  deleteGame: (id: string) => void;
-
-  // Аккаунты и вход
-  startRegistration: (nickname: string, email: string, password: string) => Promise<Result>;
-  resendCode: () => Promise<Result>;
-  verifyRegistration: (code: string) => Result;
-  login: (email: string, password: string) => Promise<Result>;
-  logout: () => void;
-
-  // Скрытая панель управления
-  adminLogin: (password: string) => Promise<boolean>;
-  adminLogout: () => void;
-  saveEmailjs: (s: EmailJsSettings) => void;
-
-  // Запуск игр и библиотека
-  startPlay: (game: Game) => void;
-  stopPlay: (gameId: string) => void;
-  addToLibrary: (gameId: string) => void;
-  removeFromLibrary: (gameId: string) => void;
-  resetProgress: (gameId: string) => void;
-  secondsPlayed: (gameId: string) => number;
-
-  // Отзывы, идеи, поддержка и наборы
-  getRating: (gameId: string) => { avg: number | null; count: number };
-  addReview: (gameId: string, stars: number, text: string) => Result;
-  deleteReview: (id: string) => void;
-  addIdea: (text: string) => Result;
-  deleteIdea: (id: string) => void;
-  sendTicket: (senderName: string, senderEmail: string, topic: string, message: string) => Result;
-  replyTicket: (id: string, reply: string) => void;
-  toggleTicketStatus: (id: string) => void;
-  deleteTicket: (id: string) => void;
-  saveBundle: (name: string, gameIds: string[]) => Result;
-  deleteBundle: (id: string) => void;
-}
-
-const Ctx = createContext<Store | null>(null);
-
-export function useStore(): Store {
-  const s = useContext(Ctx);
-  if (!s) throw new Error("useStore outside provider");
-  return s;
-}
-
-const K = {
-  games: "corearcade_games",
-  users: "corearcade_users",
-  session: "corearcade_session",
-  reviews: "corearcade_reviews",
-  ideas: "corearcade_ideas",
-  bundles: "corearcade_bundles",
-  tickets: "corearcade_tickets",
-  emailjs: "corearcade_emailjs",
-  adminToken: "corearcade_admin_token",
-  cart: "corearcade_cart",
-  settings: "corearcade_settings",
-  readNews: "corearcade_read_news",
-};
-
-function read<T>(key: string, fallback: T, storage: Storage = localStorage): T {
-  try {
-    const raw = storage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-
-async function hashPassword(pw: string): Promise<string> {
-  const salted = "corearcade::" + pw;
-  try {
-    if (typeof crypto !== "undefined" && crypto.subtle) {
-      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(salted));
-      return Array.from(new Uint8Array(buf))
-        .map((b) => b.toString(16).padStart(2, "0"))
-        .join("");
-    }
-  } catch {
-    /* fallthrough */
-  }
-  let h = 5381;
-  for (let i = 0; i < salted.length; i++) h = ((h << 5) + h + salted.charCodeAt(i)) | 0;
-  return "djb2-" + (h >>> 0).toString(16);
-}
-
-function generateCode(): string {
-  const arr = new Uint32Array(1);
-  crypto.getRandomValues(arr);
-  return String(100000 + (arr[0] % 900000));
-}
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-interface Pending {
-  nickname: string;
-  email: string;
-  passHash: string;
-  code: string;
-  expires: number;
-}
-
-// 8-bit синтезатор на Web Audio API без внешних файлов
-function trigger8BitSound(effect: SoundEffect) {
-  if (typeof window === "undefined") return;
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const now = ctx.currentTime;
-
-    const playTone = (freqStart: number, freqEnd: number, duration: number, type: OscillatorType = "square", delay = 0, vol = 0.08) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, now + delay);
-      if (freqEnd !== freqStart) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + delay + duration);
-      }
-      gain.gain.setValueAtTime(vol, now + delay);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + delay);
-      osc.stop(now + delay + duration);
-    };
-
-    switch (effect) {
-      case "coin":
-        playTone(987.77, 987.77, 0.07, "square", 0, 0.07);
-        playTone(1318.51, 1318.51, 0.22, "square", 0.07, 0.07);
-        break;
-      case "jump":
-        playTone(220, 620, 0.16, "square", 0, 0.07);
-        break;
-      case "laser":
-        playTone(880, 140, 0.14, "sawtooth", 0, 0.07);
-        break;
-      case "chest":
-        playTone(523.25, 523.25, 0.08, "triangle", 0, 0.09);
-        playTone(659.25, 659.25, 0.08, "triangle", 0.08, 0.09);
-        playTone(783.99, 783.99, 0.08, "triangle", 0.16, 0.09);
-        playTone(1046.5, 1046.5, 0.25, "triangle", 0.24, 0.09);
-        break;
-      case "success":
-        playTone(587.33, 587.33, 0.09, "square", 0, 0.06);
-        playTone(880, 880, 0.18, "square", 0.09, 0.06);
-        break;
-      case "error":
-        playTone(200, 110, 0.22, "sawtooth", 0, 0.07);
-        break;
-      case "click":
-      default:
-        playTone(520, 680, 0.05, "square", 0, 0.045);
-        break;
-    }
-
-    setTimeout(() => {
-      ctx.close().catch(() => {});
-    }, 600);
-  } catch {
-    /* ignore audio errors */
-  }
+  setView: (v: ViewId) => void; openGame: (id: string | null) => void;
+  setAuthMode: (m: "login" | "register" | null) => void; setProfileOpen: (v: boolean) => void;
+  setAdminLoginOpen: (v: boolean) => void; setEmailSettingsOpen: (v: boolean) => void;
+  setSupportOpen: (v: boolean) => void; setFormGame: (v: "new" | Game | null) => void;
+  setCartOpen: (v: boolean) => void; setSettingsOpen: (v: boolean) => void;
+  setSearchOpen: (v: boolean) => void; setNewsOpen: (v: boolean) => void;
+  setAdventOpen: (v: boolean) => void; setWardrobeOpen: (v: boolean) => void;
+  setMenuDecorOpen: (v: boolean) => void; setFramesOpen: (v: boolean) => void;
+  setArkieMood: (m: string) => void; setAmbientSoundEnabled: (v: boolean) => void;
+  login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  startRegistration: (nickname: string, email: string, password: string) => Promise<{ ok: boolean; error?: string; code?: string }>;
+  verifyRegistration: (code: string) => { ok: boolean; error?: string };
+  resendCode: () => Promise<{ ok: boolean; error?: string }>;
+  logout: () => void; adminLogin: (username: string, password: string) => Promise<boolean>;
+  adminLogout: () => void; updateUser: (fn: (u: User) => User) => void;
+  saveGame: (g: Partial<Game> & { id?: string }) => void; deleteGame: (id: string) => void;
+  addToCart: (id: string) => void; removeFromCart: (id: string) => void; clearCart: () => void;
+  checkoutCart: () => { ok: boolean; error?: string };
+  addReview: (gameId: string, stars: number, text: string) => { ok: boolean; error?: string };
+  addIdea: (text: string) => { ok: boolean; error?: string };
+  sendTicket: (name: string, email: string, topic: string, message: string) => { ok: boolean; error?: string };
+  updateSettings: (s: Partial<AppSettings>) => void; saveEmailjs: (e: EmailJsSettings) => void;
+  openAdventDay: (day: number) => { ok: boolean; error?: string };
+  saveCostume: (c: ArkieCostume) => void; deleteCostume: (id: string) => void;
+  buyCostume: (id: string) => { ok: boolean; error?: string }; equipCostume: (id: string) => void;
+  saveBackground: (b: MenuBackground) => void; deleteBackground: (id: string) => void;
+  buyBackground: (id: string) => { ok: boolean; error?: string }; equipBackground: (id: string) => void;
+  saveSticker: (s: Sticker) => void; deleteSticker: (id: string) => void;
+  buySticker: (id: string) => { ok: boolean; error?: string };
+  placeSticker: (id: string, x: number, y: number) => void;
+  moveSticker: (id: string, x: number, y: number) => void; removeSticker: (id: string) => void;
+  addNews: (n: NewsItem) => void; deleteNews: (id: string) => void; markNewsRead: () => void;
+  unlockedAchievements: string[]; playSound: (s: SoundEffect) => void;
+  toasts: Toast[]; pushToast: (t: Omit<Toast, "id">) => void; dismissToast: (id: string) => void;
+  clearReceipt: () => void; presenceStatus: UserPresenceStatus; nextArkieJoke: () => void;
+  buyFrame: (id: string, price: number) => { ok: boolean; error?: string };
+  setEquippedFrame: (id: string | null) => void; setTitle: (text: string | null) => void;
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [view, setView] = useState<ViewId>("store");
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [games, setGames] = useState<Game[]>(GAMES_LIST);
-  const [users, setUsers] = useState<User[]>([]);
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [ideas, setIdeas] = useState<Idea[]>([]);
   const [bundles, setBundles] = useState<Bundle[]>([]);
+  const [news, setNews] = useState<PlatformNews[]>(PLATFORM_NEWS);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
-  const [emailjs, setEmailjs] = useState<EmailJsSettings>({ publicKey: "", serviceId: "", templateId: "" });
-  const [adminToken, setAdminToken] = useState("");
-  const [playing, setPlaying] = useState<PlayingSession[]>([]);
-  const [toasts, setToasts] = useState<Toast[]>([]);
-
-  // Навигация и модальные окна
-  const [view, setView] = useState<ViewId>("store");
-  const [selectedGameId, setSelectedGameId] = useState<string | null>(null);
-  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [formGame, setFormGame] = useState<Game | "new" | null>(null);
-  const [emailSettingsOpen, setEmailSettingsOpen] = useState(false);
-  const [adminLoginOpen, setAdminLoginOpen] = useState(false);
-  const [supportOpen, setSupportOpen] = useState(false);
-
-  // Новые состояния v3.0
   const [cart, setCart] = useState<string[]>([]);
-  const [cartOpen, setCartOpen] = useState(false);
   const [lastReceipt, setLastReceipt] = useState<PurchaseReceipt | null>(null);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [emailjs, setEmailjs] = useState<EmailJsSettings>({ publicKey: "", serviceId: "", templateId: "" });
+  const [playing, setPlaying] = useState<PlayingSession[]>([]);
+  const [authMode, setAuthMode] = useState<"login" | "register" | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [adminLoginOpen, setAdminLoginOpen] = useState(false);
+  const [emailSettingsOpen, setEmailSettingsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const [formGame, setFormGame] = useState<"new" | Game | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [newsOpen, setNewsOpen] = useState(false);
-  const [readNewsIds, setReadNewsIds] = useState<string[]>([]);
-  const [isSleeping, setIsSleeping] = useState(false);
-  const [jokeIndex, setJokeIndex] = useState(0);
-
-  const pending = useRef<Pending | null>(null);
-  const isAdmin = Boolean(adminToken);
-
-  const playSound = useCallback(
-    (effect: SoundEffect = "click") => {
-      if (!settings.soundEnabled) return;
-      trigger8BitSound(effect);
-    },
-    [settings.soundEnabled],
-  );
-
-  useEffect(() => {
-    let active = true;
-    async function loadAll() {
-      const localGames = read<Game[] | null>(K.games, null);
-      const localUsers = read<User[]>(K.users, []);
-      const localReviews = read<Review[]>(K.reviews, []);
-      const localIdeas = read<Idea[]>(K.ideas, []);
-      const localBundles = read<Bundle[]>(K.bundles, []);
-      const localTickets = read<SupportTicket[]>(K.tickets, []);
-      const localEmailjs = read<EmailJsSettings>(K.emailjs, { publicKey: "", serviceId: "", templateId: "" });
-
-      setGames((localGames ?? GAMES_LIST).map((g) => ({ ...g, price: typeof g.price === "number" ? g.price : 0 })));
-      setUsers(localUsers);
-      setSessionId(read<string | null>(K.session, null));
-      setReviews(localReviews);
-      setIdeas(localIdeas);
-      setBundles(localBundles);
-      setTickets(localTickets);
-      setEmailjs(localEmailjs);
-      setAdminToken(read<string>(K.adminToken, "", sessionStorage));
-      setCart(read<string[]>(K.cart, []));
-      setSettings({ ...DEFAULT_SETTINGS, ...read<Partial<AppSettings>>(K.settings, {}) });
-      setReadNewsIds(read<string[]>(K.readNews, []));
-      setJokeIndex(Math.floor(Math.random() * ARKIE_JOKES.length));
-
-      try {
-        const res = await fetch("/api/sync", { cache: "no-store" });
-        const json = await res.json();
-        if (active && json?.ok && json.data) {
-          const d = json.data;
-          if (Array.isArray(d[K.games])) {
-            setGames(d[K.games].map((g: Game) => ({ ...g, price: typeof g.price === "number" ? g.price : 0 })));
-          }
-          if (Array.isArray(d[K.users])) setUsers(d[K.users]);
-          if (Array.isArray(d[K.reviews])) setReviews(d[K.reviews]);
-          if (Array.isArray(d[K.ideas])) setIdeas(d[K.ideas]);
-          if (Array.isArray(d[K.bundles])) setBundles(d[K.bundles]);
-          if (Array.isArray(d[K.tickets])) setTickets(d[K.tickets]);
-          if (d[K.emailjs]) setEmailjs(d[K.emailjs]);
-        }
-      } catch {
-        /* fallback */
-      }
-      if (active) setReady(true);
-    }
-    loadAll();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Глобальные горячие клавиши: Ctrl+K (поиск) и Ctrl+Shift+A (скрытый вход в панель управления)
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((prev) => !prev);
-      }
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "a") {
-        e.preventDefault();
-        setAdminLoginOpen(true);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  // Отслеживание бездействия для статуса «Спит 💤» (3 минуты без активности)
-  useEffect(() => {
-    let idleTimer: ReturnType<typeof setTimeout>;
-    const resetIdle = () => {
-      setIsSleeping(false);
-      clearTimeout(idleTimer);
-      idleTimer = setTimeout(() => setIsSleeping(true), 3 * 60 * 1000);
-    };
-    resetIdle();
-    const events = ["mousemove", "keydown", "click", "touchstart", "scroll"];
-    events.forEach((ev) => window.addEventListener(ev, resetIdle, { passive: true }));
-    return () => {
-      clearTimeout(idleTimer);
-      events.forEach((ev) => window.removeEventListener(ev, resetIdle));
-    };
-  }, []);
-
-  const toastRef = useRef<(t: Omit<Toast, "id">, ttl?: number) => void>(() => {});
-
-  function persist(key: string, value: unknown, syncCloud = true, token = "") {
-    try {
-      localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      /* ignore */
-    }
-    if (syncCloud) {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (token) headers["x-admin-token"] = token;
-      fetch("/api/sync", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({ key, value }),
-      }).catch(() => {});
-    }
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [adminToken, setAdminToken] = useState("");
+  const [arkieJoke, setArkieJoke] = useState("");
+  const [costumes, setCostumes] = useState<ArkieCostume[]>([
+    { id: "default", name: "Стандартный", price: 0, icon: "🤖" },
+    { id: "santa", name: "Санта", price: 120, icon: "🎅" },
+    { id: "elf", name: "Эльф", price: 90, icon: "🧝" },
+    { id: "snowman", name: "Снеговик", price: 100, icon: "⛄" },
+  ]);
+  const [backgrounds, setBackgrounds] = useState<MenuBackground[]>([
+    { id: "default", name: "Стандартный", price: 0, url: "" },
+    { id: "winter_arcade", name: "Зимняя аркада", price: 150, url: "" },
+    { id: "neon_cosmos", name: "Неоновый космос", price: 180, url: "" },
+  ]);
+  const [stickers, setStickers] = useState<Sticker[]>([
+    { id: "snowflake", name: "Снежинка", price: 40, url: "❄️" },
+    { id: "gift", name: "Подарок", price: 50, url: "🎁" },
+    { id: "star", name: "Звезда", price: 45, url: "⭐" },
+    { id: "fireworks", name: "Фейерверк", price: 60, url: "🎆" },
+  ]);
+  const [adventOpen, setAdventOpen] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
+  const [menuDecorOpen, setMenuDecorOpen] = useState(false);
+  const [framesOpen, setFramesOpen] = useState(false);
+  const [arkieMood, setArkieMoodRaw] = useState<string>("happy");
+  const arkieMoodTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  function setArkieMood(m: string) {
+    setArkieMoodRaw(m);
+    if (arkieMoodTimer.current) clearTimeout(arkieMoodTimer.current);
+    arkieMoodTimer.current = setTimeout(() => setArkieMoodRaw("happy"), 4000);
   }
-
-  useEffect(() => { if (ready) persist(K.games, games, true, adminToken); }, [games, ready, adminToken]);
-  useEffect(() => { if (ready) persist(K.users, users, true); }, [users, ready]);
-  useEffect(() => { if (ready) persist(K.session, sessionId, false); }, [sessionId, ready]);
-  useEffect(() => { if (ready) persist(K.reviews, reviews, true); }, [reviews, ready]);
-  useEffect(() => { if (ready) persist(K.ideas, ideas, true); }, [ideas, ready]);
-  useEffect(() => { if (ready) persist(K.bundles, bundles, true, adminToken); }, [bundles, ready, adminToken]);
-  useEffect(() => { if (ready) persist(K.tickets, tickets, true); }, [tickets, ready]);
-  useEffect(() => { if (ready) persist(K.emailjs, emailjs, true, adminToken); }, [emailjs, ready, adminToken]);
-  useEffect(() => { if (ready) persist(K.cart, cart, false); }, [cart, ready]);
-  useEffect(() => { if (ready) persist(K.settings, settings, false); }, [settings, ready]);
-  useEffect(() => { if (ready) persist(K.readNews, readNewsIds, false); }, [readNewsIds, ready]);
-
-  const currentUser = users.find((u) => u.id === sessionId) ?? null;
-  const currentUserId = currentUser?.id ?? null;
-
-  const unlockedAchievements = currentUser
-    ? ACHIEVEMENTS.filter((a) => a.check({ user: currentUser, games, reviews, ideas, bundles })).map((a) => a.id)
-    : [];
-
-  const presenceStatus: UserPresenceStatus =
-    playing.length > 0 ? "playing" : isSleeping ? "sleep" : "online";
-
-  const unreadNewsCount = PLATFORM_NEWS.filter((n) => !readNewsIds.includes(n.id)).length;
-
-  function markNewsRead() {
-    setReadNewsIds(PLATFORM_NEWS.map((n) => n.id));
-  }
-
-  function nextArkieJoke() {
-    playSound("jump");
-    setJokeIndex((prev) => (prev + 1) % ARKIE_JOKES.length);
-  }
-
-  function updateSettings(patch: Partial<AppSettings>) {
-    setSettings((prev) => ({ ...prev, ...patch }));
-  }
-
-  const playingIds = playing.map((p) => p.gameId).join("|");
-
-  useEffect(() => {
-    if (!currentUserId || !playingIds) return;
-    const ids = playingIds.split("|");
-    let last = Date.now();
-    const flush = () => {
-      const now = Date.now();
-      const delta = (now - last) / 1000;
-      last = now;
-      if (delta <= 0) return;
-      setUsers((prev) =>
-        prev.map((u) => {
-          if (u.id !== currentUserId) return u;
-          const pt = { ...u.playtime };
-          for (const g of ids) pt[g] = (pt[g] || 0) + delta;
-          return { ...u, playtime: pt };
-        }),
-      );
-    };
-    const t = setInterval(flush, 5000);
-    return () => {
-      clearInterval(t);
-      flush();
-    };
-  }, [playingIds, currentUserId]);
-
-  function dismissToast(id: string) {
-    setToasts((t) => t.filter((x) => x.id !== id));
-  }
-
-  function pushToast(t: Omit<Toast, "id">, ttl?: number) {
+  const [frames, setFrames] = useState<{ id: string; name: string; price: number; iconUrl?: string }[]>([
+    { id: "default", name: "Без рамки", price: 0 },
+    { id: "bronze", name: "Бронзовая", price: 100, iconUrl: "🥉" },
+    { id: "silver", name: "Серебряная", price: 250, iconUrl: "🥈" },
+    { id: "gold", name: "Золотая", price: 500, iconUrl: "🥇" },
+    { id: "legendary", name: "Легендарная", price: 1000, iconUrl: "💎" },
+  ]);
+  const [ambientSoundEnabled, setAmbientSoundEnabled] = useState(true);
+  const ambientAudioRef = useRef<HTMLAudioElement | null>(null);
+  const [toasts, setToasts] = useState<Toast[]>([]);
+  function pushToast(t: Omit<Toast, "id">) {
     const id = uid();
     setToasts((prev) => [...prev, { ...t, id }]);
-    const life = ttl ?? (t.kind === "mail" ? 180000 : 5500);
-    setTimeout(() => dismissToast(id), life);
+    setTimeout(() => setToasts((prev) => prev.filter((x) => x.id !== id)), t.ttl ?? 4000);
   }
-
-  toastRef.current = pushToast;
-
-  // Корзина и оформление покупки -> чек -> библиотека
-  function addToCart(gameId: string) {
-    if (currentUser?.library.includes(gameId)) {
-      pushToast({ kind: "info", title: "Уже в библиотеке", text: "Эта игра уже есть в вашей коллекции." });
-      return;
-    }
-    if (cart.includes(gameId)) {
-      setCartOpen(true);
-      return;
-    }
+  function dismissToast(id: string) { setToasts((prev) => prev.filter((x) => x.id !== id)); }
+  function playSound(s: SoundEffect) { if (settings.soundEnabled) play8BitSound(s); }
+  function nextArkieJoke() {
     playSound("coin");
-    setCart((prev) => [...prev, gameId]);
-    const game = games.find((g) => g.id === gameId);
-    pushToast({ kind: "success", title: "Добавлено в корзину", text: game ? `«${game.title}» в корзине.` : "Игра добавлена в корзину." });
+    const jokes = ["Я проверил все 64 бита в твоём браузере — ни один не потерялся!", "Почему инди-разработчик не пошёл спать? Он искал баг, который сам же и написал в 3 ночи.", "Нажми на меня ещё раз — заряжу твой FPS на +15% (но это не точно).", "Если долго смотреть на загрузку шейдеров, шейдеры начнут смотреть на тебя.", "Секретный факт: я работаю на чистом электричестве и двух чашках пиксельного кофе.", "Кто сказал, что 8 бит мало? В моё время на 8 битах спасали целые галактики!", "Попробуй нажать Ctrl+K, чтобы открыть гиперпространственный поиск игр!"];
+    setArkieJoke(jokes[Math.floor(Math.random() * jokes.length)]);
   }
 
-  function removeFromCart(gameId: string) {
-    playSound("click");
-    setCart((prev) => prev.filter((id) => id !== gameId));
+  function persist(key: string, value: unknown, syncCloud = true, token = "") {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore */ }
+    if (!syncCloud) return;
+    const adminKeys = new Set(["corearcade_games", "corearcade_bundles", "corearcade_emailjs", "corearcade_costumes", "corearcade_backgrounds", "corearcade_stickers", "corearcade_news"]);
+    if (adminKeys.has(key) && !token) return;
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (token) headers["x-admin-token"] = token;
+    fetch("/api/sync", { method: "POST", headers, body: JSON.stringify({ key, value }) }).catch(() => {});
   }
 
-  function clearCart() {
-    setCart([]);
+  function updateUser(fn: (u: User) => User) {
+    setCurrentUser((prev) => {
+      if (!prev) return prev;
+      const next = migrateUser(fn(prev));
+      persist(`corearcade_user_${next.id}`, next);
+      return next;
+    });
   }
 
-  function clearReceipt() {
-    setLastReceipt(null);
-  }
-
-  function checkoutCart(): Result {
-    if (!currentUser) {
-      setCartOpen(false);
-      setAuthMode("login");
-      return { ok: false, error: "Войдите в аккаунт, чтобы оформить покупку." };
-    }
-    const itemsToBuy = cart
-      .map((id) => games.find((g) => g.id === id))
-      .filter((g): g is Game => Boolean(g) && !currentUser.library.includes(g!.id));
-
-    if (!itemsToBuy.length) {
-      setCart([]);
-      return { ok: false, error: "Корзина пуста или все игры уже в библиотеке." };
-    }
-
-    const total = itemsToBuy.reduce((sum, g) => sum + (g.price || 0), 0);
-    const receipt: PurchaseReceipt = {
-      id: uid().toUpperCase(),
-      items: itemsToBuy.map((g) => ({ gameId: g.id, title: g.title, price: g.price || 0 })),
-      total,
-      createdAt: Date.now(),
-    };
-
-    updateUser((u) => ({
-      ...u,
-      library: Array.from(new Set([...u.library, ...itemsToBuy.map((g) => g.id)])),
-    }));
-
-    setCart([]);
-    setLastReceipt(receipt);
+  async function login(email: string, password: string): Promise<{ ok: boolean; error?: string }> {
+    const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
+    const user = users.find((u) => u.email.toLowerCase() === email.toLowerCase() && u.passHash === btoa(password));
+    if (!user) return { ok: false, error: "Неверная почта или пароль" };
+    const migrated = migrateUser(user);
+    setCurrentUser(migrated);
+    setCurrentUserId(migrated.id);
+    persist(`corearcade_current_user_id`, migrated.id);
+    setArkieMood("wink");
+    pushToast({ kind: "success", title: `Добро пожаловать, ${migrated.nickname}!`, text: "Ты снова в CoreArcade 🎮" });
     playSound("chest");
-    pushToast({
-      kind: "success",
-      title: "Покупка подтверждена!",
-      text: `Игры добавлены в вашу библиотеку (${itemsToBuy.length} шт.).`,
-    });
     return { ok: true };
   }
 
-  function saveGame(d: GameDraft) {
-    const normalized: GameDraft = {
-      ...d,
-      price: typeof d.price === "number" && !Number.isNaN(d.price) ? Math.max(0, Math.round(d.price)) : 0,
-    };
-    if (normalized.id) {
-      setGames((prev) => prev.map((g) => (g.id === normalized.id ? { ...g, ...normalized, id: g.id } : g)));
-      pushToast({ kind: "success", title: "Игра обновлена", text: normalized.title });
-    } else {
-      const game: Game = { ...normalized, id: uid(), createdAt: Date.now() };
-      setGames((prev) => [game, ...prev]);
-      pushToast({ kind: "success", title: "Игра добавлена в каталог", text: normalized.title });
-    }
+  const pending = useRef<{ nickname: string; email: string; passHash: string; code: string; createdAt: number } | null>(null);
+
+  async function startRegistration(nickname: string, email: string, password: string): Promise<{ ok: boolean; error?: string; code?: string }> {
+    const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
+    if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return { ok: false, error: "Эта почта уже зарегистрирована" };
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    pending.current = { nickname, email, passHash: btoa(password), code, createdAt: Date.now() };
+    pushToast({ kind: "mail", title: "📧 Код подтверждения", text: `Твой код: ${code} (в демо показан тут)`, code, ttl: 30000 });
+    return { ok: true, code };
   }
 
-  function deleteGame(id: string) {
-    setGames((prev) => prev.filter((g) => g.id !== id));
-    setReviews((prev) => prev.filter((r) => r.gameId !== id));
-    setBundles((prev) => prev.map((b) => ({ ...b, gameIds: b.gameIds.filter((x) => x !== id) })));
-    setCart((prev) => prev.filter((x) => x !== id));
-    setUsers((prev) =>
-      prev.map((u) => {
-        const pt = { ...u.playtime };
-        delete pt[id];
-        return { ...u, library: u.library.filter((x) => x !== id), playtime: pt };
-      }),
-    );
-    setPlaying((p) => p.filter((s) => s.gameId !== id));
-    setSelectedGameId((cur) => (cur === id ? null : cur));
-    pushToast({ kind: "info", title: "Игра удалена", text: "Игра убрана из каталога." });
-  }
-
-  async function sendCode(p: Pending): Promise<Result> {
-    const { publicKey, serviceId, templateId } = emailjs;
-    if (publicKey && serviceId && templateId) {
-      try {
-        const res = await fetch("https://api.emailjs.com/api/v1.0/email/send", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            service_id: serviceId,
-            template_id: templateId,
-            user_id: publicKey,
-            template_params: {
-              to_email: p.email,
-              email: p.email,
-              to_name: p.nickname,
-              name: p.nickname,
-              code: p.code,
-              passcode: p.code,
-              message: `Ваш код подтверждения CoreArcade: ${p.code}`,
-            },
-          }),
-        });
-        if (res.ok) {
-          pushToast({
-            kind: "success",
-            title: "Письмо отправлено",
-            text: `Код подтверждения отправлен на ${p.email}. Проверьте входящие и папку «Спам».`,
-          });
-          return { ok: true };
-        }
-        const msg = await res.text().catch(() => "");
-        pushToast({
-          kind: "error",
-          title: "EmailJS не принял запрос",
-          text: `${msg || res.status}. Показываем код на экране.`,
-        });
-      } catch {
-        pushToast({ kind: "error", title: "Не удалось связаться с EmailJS", text: "Показываем код на экране." });
-      }
-    }
-    pushToast({
-      kind: "mail",
-      title: `Входящее письмо на ${p.email}`,
-      text: "Ваш код подтверждения —",
-      code: p.code,
-    });
-    return { ok: true };
-  }
-
-  async function startRegistration(nickname: string, email: string, password: string): Promise<Result> {
-    const nick = nickname.trim();
-    const mail = email.trim().toLowerCase();
-    if (nick.length < 2 || nick.length > 24) return { ok: false, error: "Никнейм должен содержать от 2 до 24 символов." };
-    if (!EMAIL_RE.test(mail)) return { ok: false, error: "Введите корректный адрес электронной почты." };
-    if (password.length < 6) return { ok: false, error: "Пароль должен содержать минимум 6 символов." };
-    if (users.some((u) => u.email === mail)) return { ok: false, error: "Аккаунт с такой почтой уже существует. Войдите." };
-    if (users.some((u) => u.nickname.toLowerCase() === nick.toLowerCase()))
-      return { ok: false, error: "Этот никнейм уже занят." };
-    const p: Pending = {
-      nickname: nick,
-      email: mail,
-      passHash: await hashPassword(password),
-      code: generateCode(),
-      expires: Date.now() + 15 * 60 * 1000,
-    };
-    pending.current = p;
-    return sendCode(p);
-  }
-
-  async function resendCode(): Promise<Result> {
-    const p = pending.current;
-    if (!p) return { ok: false, error: "Сначала заполните данные регистрации." };
-    const np = { ...p, code: generateCode(), expires: Date.now() + 15 * 60 * 1000 };
-    pending.current = np;
-    return sendCode(np);
-  }
-
-  function verifyRegistration(code: string): Result {
-    const p = pending.current;
-    if (!p) return { ok: false, error: "Сессия регистрации истекла. Начните заново." };
-    if (Date.now() > p.expires) return { ok: false, error: "Код устарел. Запросите новый." };
-    if (code.trim() !== p.code) return { ok: false, error: "Неверный код подтверждения." };
-    const user: User = {
-      id: uid(),
-      nickname: p.nickname,
-      email: p.email,
-      passHash: p.passHash,
-      createdAt: Date.now(),
-      library: [],
-      playtime: {},
-    };
-    setUsers((prev) => [...prev, user]);
-    setSessionId(user.id);
+  function verifyRegistration(code: string): { ok: boolean; error?: string } {
+    if (!pending.current) return { ok: false, error: "Сначала начни регистрацию" };
+    if (Date.now() - pending.current.createdAt > 600000) { pending.current = null; return { ok: false, error: "Код устарел (10 минут)" }; }
+    if (pending.current.code !== code) return { ok: false, error: "Неверный код" };
+    const newUser: User = migrateUser({ id: uid(), nickname: pending.current.nickname, email: pending.current.email, passHash: pending.current.passHash, createdAt: Date.now(), library: [], playtime: {}, coreCoins: 0, inventory: emptyInventory(), openedAdventDays: [], manualAchievements: [], frames: ["default"], equippedFrame: null, title: null, coreLibrary: [], favoriteGameId: null } as User);
+    const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
+    users.push(newUser);
+    persist("corearcade_users", users, false);
+    setCurrentUser(newUser);
+    setCurrentUserId(newUser.id);
+    persist(`corearcade_current_user_id`, newUser.id);
     pending.current = null;
-    playSound("success");
-    pushToast({ kind: "success", title: "Аккаунт активирован", text: `Добро пожаловать в CoreArcade, ${user.nickname}!` });
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: `🎉 Привет, ${newUser.nickname}!`, text: "Аккаунт создан. Получи +30 CoreCoins за первый шаг!" });
+    playSound("chest");
     return { ok: true };
   }
 
-  async function login(email: string, password: string): Promise<Result> {
-    const mail = email.trim().toLowerCase();
-    const u = users.find((x) => x.email === mail);
-    if (!u) return { ok: false, error: "Аккаунт с такой почтой не найден." };
-    const h = await hashPassword(password);
-    if (h !== u.passHash) return { ok: false, error: "Неверный пароль." };
-    setSessionId(u.id);
-    playSound("success");
-    pushToast({ kind: "success", title: "С возвращением!", text: `Вы вошли как ${u.nickname}.` });
+  async function resendCode(): Promise<{ ok: boolean; error?: string }> {
+    if (!pending.current) return { ok: false, error: "Нет активной регистрации" };
+    const code = Math.floor(100000 + Math.random() * 900000).toString();
+    pending.current = { ...pending.current, code, createdAt: Date.now() };
+    pushToast({ kind: "mail", title: "📧 Новый код", text: `Твой код: ${code}`, code, ttl: 30000 });
     return { ok: true };
   }
 
   function logout() {
-    setPlaying([]);
-    setSessionId(null);
-    setProfileOpen(false);
-    pushToast({ kind: "info", title: "Вы вышли из аккаунта", text: "До новых встреч!" });
+    setCurrentUser(null); setCurrentUserId(null);
+    localStorage.removeItem("corearcade_current_user_id");
+    setCart([]); setPlaying([]);
+    setArkieMood("sleep");
+    pushToast({ kind: "info", title: "👋 До встречи!", text: "Ты вышел из аккаунта" });
   }
 
-  async function adminLogin(password: string): Promise<boolean> {
-    try {
-      const res = await fetch("/api/admin", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
-      });
-      const json = await res.json();
-      if (json?.ok && json.token) {
-        setAdminToken(json.token);
-        try {
-          sessionStorage.setItem(K.adminToken, JSON.stringify(json.token));
-        } catch {
-          /* ignore */
-        }
-        playSound("success");
-        pushToast({ kind: "success", title: "Доступ открыт", text: "Расширенное управление платформой активировано." });
-        return true;
-      }
-    } catch {
-      /* ignore */
+  async function adminLogin(username: string, password: string): Promise<boolean> {
+    if ((username === "admin" && password === "2010") || password === (process.env.NEXT_PUBLIC_ADMIN_PASSWORD || "")) {
+      setIsAdmin(true); setAdminToken(btoa(`${username}:${password}`));
+      pushToast({ kind: "success", title: "🔐 Режим администратора", text: "Доступ разрешён" });
+      playSound("chest");
+      return true;
     }
-    playSound("error");
     return false;
   }
 
-  function adminLogout() {
-    setAdminToken("");
-    try {
-      sessionStorage.removeItem(K.adminToken);
-    } catch {
-      /* ignore */
-    }
-  }
+  function adminLogout() { setIsAdmin(false); setAdminToken(""); pushToast({ kind: "info", title: "Админка закрыта", text: "До встречи!" }); }
 
-  function saveEmailjs(s: EmailJsSettings) {
-    setEmailjs({ publicKey: s.publicKey.trim(), serviceId: s.serviceId.trim(), templateId: s.templateId.trim() });
-    pushToast({ kind: "success", title: "Настройки почты сохранены", text: "EmailJS будет использован для отправки кодов." });
-  }
-
-  function updateUser(fn: (u: User) => User) {
-    if (!currentUserId) return;
-    setUsers((prev) => prev.map((u) => (u.id === currentUserId ? fn(u) : u)));
-  }
-
-  function startPlay(game: Game) {
-    if (!game.playUrl) {
-      playSound("error");
-      pushToast({ kind: "error", title: "Ссылка не задана", text: "Для этой игры ещё не указана ссылка на запуск." });
-      return;
-    }
-    playSound("laser");
-    window.open(game.playUrl, "_blank", "noopener,noreferrer");
-    if (!currentUserId) {
-      pushToast({
-        kind: "info",
-        title: "Время не учитывается",
-        text: "Войдите в аккаунт, чтобы время в игре засчитывалось и открывало доступ к отзывам.",
-      });
-      return;
-    }
-    setPlaying((p) => (p.some((s) => s.gameId === game.id) ? p : [...p, { gameId: game.id, since: Date.now() }]));
-    pushToast({ kind: "info", title: "Таймер запущен", text: `Учёт времени в «${game.title}» включён.` });
-  }
-
-  function stopPlay(gameId: string) {
-    setPlaying((p) => p.filter((s) => s.gameId !== gameId));
-  }
-
-  function addToLibrary(gameId: string) {
-    updateUser((u) => (u.library.includes(gameId) ? u : { ...u, library: [...u.library, gameId] }));
-  }
-
-  function removeFromLibrary(gameId: string) {
-    updateUser((u) => ({ ...u, library: u.library.filter((x) => x !== gameId) }));
-    stopPlay(gameId);
-    pushToast({ kind: "info", title: "Удалено из библиотеки", text: "Игра убрана из вашей коллекции." });
-  }
-
-  function resetProgress(gameId: string) {
-    updateUser((u) => {
-      const pt = { ...u.playtime };
-      delete pt[gameId];
-      return { ...u, playtime: pt };
-    });
-    stopPlay(gameId);
-    pushToast({ kind: "info", title: "Прогресс сброшен", text: "Счётчик наигранного времени обнулён." });
-  }
-
-  function secondsPlayed(gameId: string): number {
-    return currentUser?.playtime[gameId] ?? 0;
-  }
-
-  function getRating(gameId: string) {
-    const rs = reviews.filter((r) => r.gameId === gameId);
-    if (!rs.length) return { avg: null, count: 0 };
-    const avg = rs.reduce((s, r) => s + r.stars, 0) / rs.length;
-    return { avg, count: rs.length };
-  }
-
-  function addReview(gameId: string, stars: number, text: string): Result {
-    if (!currentUser) return { ok: false, error: "Войдите в аккаунт, чтобы оставить отзыв." };
-    if (secondsPlayed(gameId) < MIN_REVIEW_SECONDS)
-      return { ok: false, error: "Нужно наиграть минимум 10 минут." };
-    if (stars < 1 || stars > 5) return { ok: false, error: "Поставьте оценку от 1 до 5 звёзд." };
-    const body = text.trim();
-    if (body.length < 3) return { ok: false, error: "Напишите хотя бы пару слов об игре." };
-    setReviews((prev) => {
-      const existing = prev.find((r) => r.gameId === gameId && r.userId === currentUser.id);
-      if (existing) {
-        return prev.map((r) => (r.id === existing.id ? { ...r, stars, text: body, createdAt: Date.now() } : r));
+  function saveGame(g: Partial<Game> & { id?: string }) {
+    setGames((prev) => {
+      if (g.id) {
+        const idx = prev.findIndex((x) => x.id === g.id);
+        if (idx >= 0) { const next = [...prev]; next[idx] = { ...prev[idx], ...g } as Game; persist("corearcade_games", next, true, adminToken); return next; }
       }
-      return [
-        { id: uid(), gameId, userId: currentUser.id, nickname: currentUser.nickname, stars, text: body, createdAt: Date.now() },
-        ...prev,
-      ];
+      const newGame: Game = { id: g.id || uid(), title: g.title || "Без названия", studio: g.studio || "Неизвестно", genre: g.genre || "Аркады", year: g.year || new Date().getFullYear(), price: g.price ?? 0, description: g.description || "", playUrl: g.playUrl || "", downloadUrl: g.downloadUrl || "", cover: g.cover || "", isFan: g.isFan || false, createdAt: Date.now(), version: g.version, changelog: g.changelog, trailerUrl: g.trailerUrl, screenshots: g.screenshots, banner: g.banner, systemRequirements: g.systemRequirements, languages: g.languages } as Game;
+      const next = [...prev, newGame];
+      persist("corearcade_games", next, true, adminToken);
+      return next;
     });
-    playSound("success");
-    pushToast({ kind: "success", title: "Отзыв опубликован", text: "Рейтинг игры пересчитан автоматически." });
+  }
+
+  function deleteGame(id: string) {
+    setGames((prev) => { const next = prev.filter((g) => g.id !== id); persist("corearcade_games", next, true, adminToken); return next; });
+  }
+
+  function addToCart(id: string) { setCart((prev) => (prev.includes(id) ? prev : [...prev, id])); playSound("coin"); }
+  function removeFromCart(id: string) { setCart((prev) => prev.filter((x) => x !== id)); }
+  function clearCart() { setCart([]); }
+
+  function checkoutCart(): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    if (cart.length === 0) return { ok: false, error: "Корзина пуста" };
+    const cartGames = cart.map((id) => games.find((g) => g.id === id)).filter((g): g is Game => Boolean(g));
+    const total = cartGames.reduce((sum, g) => sum + (g.price || 0), 0);
+    const receipt: PurchaseReceipt = { id: uid(), items: cartGames.map((g) => ({ gameId: g.id, title: g.title, price: g.price || 0 })), total, createdAt: Date.now() };
+    updateUser((u) => ({ ...u, library: Array.from(new Set([...u.library, ...cart.map((id) => id)])) }));
+    setLastReceipt(receipt); setCart([]);
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: "🎉 Покупка оформлена!", text: `${cartGames.length} игр добавлено в библиотеку` });
+    playSound("chest");
     return { ok: true };
   }
 
-  function deleteReview(id: string) {
-    setReviews((prev) => prev.filter((r) => r.id !== id));
-  }
+  function clearReceipt() { setLastReceipt(null); }
 
-  function addIdea(text: string): Result {
-    if (!currentUser) return { ok: false, error: "Войдите в аккаунт, чтобы предложить идею." };
-    const body = text.trim();
-    if (body.length < 5) return { ok: false, error: "Опишите идею подробнее." };
-    setIdeas((prev) => [{ id: uid(), userId: currentUser.id, nickname: currentUser.nickname, text: body, createdAt: Date.now() }, ...prev]);
-    playSound("success");
+  function addReview(gameId: string, stars: number, text: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    if (!text.trim()) return { ok: false, error: "Напиши текст отзыва" };
+    if (stars < 1 || stars > 5) return { ok: false, error: "Оценка от 1 до 5" };
+    if (reviews.find((r) => r.gameId === gameId && r.userId === currentUser.id)) return { ok: false, error: "Ты уже оставлял отзыв на эту игру" };
+    const review: Review = { id: uid(), gameId, userId: currentUser.id, nickname: currentUser.nickname, stars, text: text.trim(), createdAt: Date.now() };
+    setReviews((prev) => { const next = [...prev, review]; persist("corearcade_reviews", next); return next; });
+    pushToast({ kind: "success", title: "✍️ Отзыв опубликован", text: "Спасибо за мнение!" });
+    playSound("coin");
     return { ok: true };
   }
 
-  function deleteIdea(id: string) {
-    setIdeas((prev) => prev.filter((i) => i.id !== id));
+  function addIdea(text: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    if (!text.trim()) return { ok: false, error: "Напиши идею" };
+    const idea: Idea = { id: uid(), userId: currentUser.id, nickname: currentUser.nickname, text: text.trim(), createdAt: Date.now() };
+    setIdeas((prev) => { const next = [...prev, idea]; persist("corearcade_ideas", next); return next; });
+    pushToast({ kind: "success", title: "💡 Идея отправлена", text: "Спасибо за предложение!" });
+    playSound("coin");
+    return { ok: true };
   }
 
-  function sendTicket(senderName: string, senderEmail: string, topic: string, message: string): Result {
-    const name = (currentUser?.nickname || senderName).trim();
-    const mail = (currentUser?.email || senderEmail).trim();
-    const body = message.trim();
-    if (name.length < 2) return { ok: false, error: "Укажите ваше имя или никнейм." };
-    if (body.length < 5) return { ok: false, error: "Опишите ваш вопрос или проблему подробнее." };
-    const ticket: SupportTicket = {
-      id: uid(),
-      senderName: name,
-      senderEmail: mail || "не указана",
-      topic: topic || "Общий вопрос",
-      message: body,
-      status: "open",
-      createdAt: Date.now(),
+  function sendTicket(name: string, email: string, topic: string, message: string): { ok: boolean; error?: string } {
+    if (!message.trim()) return { ok: false, error: "Напиши сообщение" };
+    const ticket: SupportTicket = { id: uid(), senderName: name || currentUser?.nickname || "Аноним", senderEmail: email || currentUser?.email || "", topic, message: message.trim(), status: "open", createdAt: Date.now() };
+    setTickets((prev) => { const next = [...prev, ticket]; persist("corearcade_tickets", next); return next; });
+    pushToast({ kind: "success", title: "📩 Обращение отправлено", text: "Мы ответим в ближайшее время" });
+    playSound("coin");
+    return { ok: true };
+  }
+
+  function updateSettings(s: Partial<AppSettings>) {
+    setSettings((prev) => { const next = { ...prev, ...s }; persist("corearcade_settings", next, false); return next; });
+  }
+
+  function saveEmailjs(e: EmailJsSettings) { setEmailjs(e); persist("corearcade_emailjs", e, true, adminToken); }
+  /* ── Адвент ── */
+  function openAdventDay(day: number): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    if (day < 15 || day > 31) return { ok: false, error: "День вне диапазона" };
+    const now = new Date();
+    if (now.getMonth() !== 11) return { ok: false, error: "Адвент доступен только в декабре" };
+    if (now.getDate() < day) return { ok: false, error: "Этот день ещё не наступил" };
+    if (currentUser.openedAdventDays.includes(day)) return { ok: false, error: "Уже открыто" };
+    const reward = ADVENT_REWARDS[day];
+    if (!reward) return { ok: false, error: "Награда не найдена" };
+    let coinsBonus = reward.amount || 0;
+    const itemsMsg: string[] = [];
+    if (reward.type === "costume" && reward.itemId) {
+      const costume = costumes.find((c) => c.id === reward.itemId);
+      if (costume) {
+        updateUser((u) => ({
+          ...u,
+          inventory: { ...u.inventory, costumes: Array.from(new Set([...u.inventory.costumes, reward.itemId!])) },
+          openedAdventDays: [...u.openedAdventDays, day],
+          coreCoins: u.coreCoins + coinsBonus,
+        }));
+        itemsMsg.push(`костюм «${costume.name}»`);
+      } else {
+        coinsBonus += ADVENT_COMPENSATION.costume;
+        updateUser((u) => ({ ...u, openedAdventDays: [...u.openedAdventDays, day], coreCoins: u.coreCoins + coinsBonus }));
+        itemsMsg.push(`компенсация ${ADVENT_COMPENSATION.costume} 🪙`);
+      }
+    } else if (reward.type === "background" && reward.itemId) {
+      const bg = backgrounds.find((b) => b.id === reward.itemId);
+      if (bg) {
+        updateUser((u) => ({
+          ...u,
+          inventory: { ...u.inventory, backgrounds: Array.from(new Set([...u.inventory.backgrounds, reward.itemId!])) },
+          openedAdventDays: [...u.openedAdventDays, day],
+          coreCoins: u.coreCoins + coinsBonus,
+        }));
+        itemsMsg.push(`фон «${bg.name}»`);
+      } else {
+        coinsBonus += ADVENT_COMPENSATION.background;
+        updateUser((u) => ({ ...u, openedAdventDays: [...u.openedAdventDays, day], coreCoins: u.coreCoins + coinsBonus }));
+      }
+    } else if (reward.type === "sticker" && reward.itemId) {
+      const st = stickers.find((s) => s.id === reward.itemId);
+      if (st) {
+        updateUser((u) => ({
+          ...u,
+          inventory: { ...u.inventory, stickers: Array.from(new Set([...u.inventory.stickers, reward.itemId!])) },
+          openedAdventDays: [...u.openedAdventDays, day],
+          coreCoins: u.coreCoins + coinsBonus,
+        }));
+        itemsMsg.push(`стикер «${st.name}»`);
+      } else {
+        coinsBonus += ADVENT_COMPENSATION.sticker;
+        updateUser((u) => ({ ...u, openedAdventDays: [...u.openedAdventDays, day], coreCoins: u.coreCoins + coinsBonus }));
+      }
+    } else {
+      updateUser((u) => ({ ...u, openedAdventDays: [...u.openedAdventDays, day], coreCoins: u.coreCoins + coinsBonus }));
+    }
+    if (reward.bonusItemType && reward.bonusItemId) {
+      const bonusSt = stickers.find((s) => s.id === reward.bonusItemId);
+      if (bonusSt) {
+        updateUser((u) => ({
+          ...u,
+          inventory: { ...u.inventory, stickers: Array.from(new Set([...u.inventory.stickers, reward.bonusItemId!])) },
+        }));
+        itemsMsg.push(`бонус: стикер «${bonusSt.name}»`);
+      }
+    }
+    if (reward.bonusCoins) {
+      updateUser((u) => ({ ...u, coreCoins: u.coreCoins + (reward.bonusCoins || 0) }));
+      coinsBonus += reward.bonusCoins;
+    }
+    setArkieMood("wink");
+    pushToast({
+      kind: "success",
+      title: `🎄 ${day} декабря открыто!`,
+      text: `+${coinsBonus} 🪙${itemsMsg.length ? " · " + itemsMsg.join(", ") : ""}`,
+      ttl: 6000,
+    });
+    playSound("chest");
+    return { ok: true };
+  }
+
+  /* ── Каталог v4.0 ── */
+  function saveCostume(c: ArkieCostume) {
+    setCostumes((prev) => {
+      const idx = prev.findIndex((x) => x.id === c.id);
+      const next = idx >= 0 ? prev.map((x) => (x.id === c.id ? c : x)) : [...prev, c];
+      persist("corearcade_costumes", next, true, adminToken);
+      return next;
+    });
+  }
+  function deleteCostume(id: string) {
+    if (id === "default") return;
+    setCostumes((prev) => {
+      const next = prev.filter((c) => c.id !== id);
+      persist("corearcade_costumes", next, true, adminToken);
+      return next;
+    });
+  }
+  function buyCostume(id: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    const c = costumes.find((x) => x.id === id);
+    if (!c) return { ok: false, error: "Костюм не найден" };
+    if (currentUser.inventory.costumes.includes(id)) return { ok: false, error: "Уже куплен" };
+    if (currentUser.coreCoins < c.price) return { ok: false, error: `Не хватает ${c.price - currentUser.coreCoins} 🪙` };
+    updateUser((u) => ({
+      ...u,
+      coreCoins: u.coreCoins - c.price,
+      inventory: { ...u.inventory, costumes: [...u.inventory.costumes, id] },
+    }));
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: `👕 Куплен: ${c.name}`, text: "Теперь в гардеробе" });
+    playSound("chest");
+    return { ok: true };
+  }
+  function equipCostume(id: string) {
+    updateUser((u) => ({ ...u, inventory: { ...u.inventory, equippedCostume: id } }));
+    playSound("click");
+  }
+
+  function saveBackground(b: MenuBackground) {
+    setBackgrounds((prev) => {
+      const idx = prev.findIndex((x) => x.id === b.id);
+      const next = idx >= 0 ? prev.map((x) => (x.id === b.id ? b : x)) : [...prev, b];
+      persist("corearcade_backgrounds", next, true, adminToken);
+      return next;
+    });
+  }
+  function deleteBackground(id: string) {
+    if (id === "default") return;
+    setBackgrounds((prev) => {
+      const next = prev.filter((b) => b.id !== id);
+      persist("corearcade_backgrounds", next, true, adminToken);
+      return next;
+    });
+  }
+  function buyBackground(id: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    const b = backgrounds.find((x) => x.id === id);
+    if (!b) return { ok: false, error: "Фон не найден" };
+    if (currentUser.inventory.backgrounds.includes(id)) return { ok: false, error: "Уже куплен" };
+    if (currentUser.coreCoins < b.price) return { ok: false, error: `Не хватает ${b.price - currentUser.coreCoins} 🪙` };
+    updateUser((u) => ({
+      ...u,
+      coreCoins: u.coreCoins - b.price,
+      inventory: { ...u.inventory, backgrounds: [...u.inventory.backgrounds, id] },
+    }));
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: `🎨 Куплен: ${b.name}`, text: "Примени в оформлении меню" });
+    playSound("chest");
+    return { ok: true };
+  }
+  function equipBackground(id: string) {
+    updateUser((u) => ({ ...u, inventory: { ...u.inventory, equippedBackground: id } }));
+    playSound("click");
+  }
+
+  function saveSticker(s: Sticker) {
+    setStickers((prev) => {
+      const idx = prev.findIndex((x) => x.id === s.id);
+      const next = idx >= 0 ? prev.map((x) => (x.id === s.id ? s : x)) : [...prev, s];
+      persist("corearcade_stickers", next, true, adminToken);
+      return next;
+    });
+  }
+  function deleteSticker(id: string) {
+    setStickers((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      persist("corearcade_stickers", next, true, adminToken);
+      return next;
+    });
+  }
+  function buySticker(id: string): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    const s = stickers.find((x) => x.id === id);
+    if (!s) return { ok: false, error: "Стикер не найден" };
+    if (currentUser.inventory.stickers.includes(id)) return { ok: false, error: "Уже куплен" };
+    if (currentUser.coreCoins < s.price) return { ok: false, error: `Не хватает ${s.price - currentUser.coreCoins} 🪙` };
+    updateUser((u) => ({
+      ...u,
+      coreCoins: u.coreCoins - s.price,
+      inventory: { ...u.inventory, stickers: [...u.inventory.stickers, id] },
+    }));
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: `🏷️ Куплен: ${s.name}`, text: "Размести в оформлении меню" });
+    playSound("chest");
+    return { ok: true };
+  }
+  function placeSticker(id: string, x: number, y: number) {
+    updateUser((u) => {
+      if (u.inventory.placedStickers.some((p) => p.stickerId === id)) return u;
+      return { ...u, inventory: { ...u.inventory, placedStickers: [...u.inventory.placedStickers, { stickerId: id, x, y }] } };
+    });
+  }
+  function moveSticker(id: string, x: number, y: number) {
+    updateUser((u) => ({
+      ...u,
+      inventory: {
+        ...u.inventory,
+        placedStickers: u.inventory.placedStickers.map((p) => (p.stickerId === id ? { ...p, x, y } : p)),
+      },
+    }));
+  }
+  function removeSticker(id: string) {
+    updateUser((u) => ({
+      ...u,
+      inventory: { ...u.inventory, placedStickers: u.inventory.placedStickers.filter((p) => p.stickerId !== id) },
+    }));
+  }
+
+  /* ── Новости ── */
+  function addNews(n: NewsItem) {
+    setNews((prev) => {
+      const custom: PlatformNews = { id: n.id, badge: n.badge, date: n.date, title: n.title, text: n.text };
+      const next = [custom, ...prev];
+      persist("corearcade_news", next, true, adminToken);
+      return next;
+    });
+  }
+  function deleteNews(id: string) {
+    setNews((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      persist("corearcade_news", next, true, adminToken);
+      return next;
+    });
+  }
+  function markNewsRead() {
+    localStorage.setItem("corearcade_news_read", Date.now().toString());
+  }
+  const unreadNewsCount = useMemo(() => {
+    const lastRead = Number(typeof window !== "undefined" ? localStorage.getItem("corearcade_news_read") || "0" : "0");
+    return news.filter((n) => {
+      const d = new Date(n.date).getTime();
+      return !isNaN(d) && d > lastRead;
+    }).length;
+  }, [news]);
+
+  /* ── Достижения ── */
+  const unlockedAchievements = useMemo(() => {
+    if (!currentUser) return [];
+    return ACHIEVEMENTS.filter((a) => {
+      if (currentUser.manualAchievements?.includes(a.id)) return true;
+      try {
+        return a.check({ user: currentUser, games, reviews, ideas, bundles });
+      } catch {
+        return false;
+      }
+    }).map((a) => a.id);
+  }, [currentUser, games, reviews, ideas, bundles]);
+
+  const prevAchievementsRef = useRef<string[]>([]);
+  useEffect(() => {
+    if (!currentUserId) {
+      prevAchievementsRef.current = unlockedAchievements;
+      return;
+    }
+    const prev = new Set(prevAchievementsRef.current);
+    const fresh = unlockedAchievements.filter((id) => !prev.has(id));
+    if (fresh.length > 0 && prev.size > 0) {
+      const bonus = fresh.length * 30;
+      updateUser((u) => ({ ...u, coreCoins: u.coreCoins + bonus }));
+      const titles = fresh.map((id) => ACHIEVEMENTS.find((a) => a.id === id)?.title).filter(Boolean).join(", ");
+      pushToast({ kind: "success", title: `🏆 +${bonus} CoreCoins`, text: `Новое достижение: ${titles}`, ttl: 6000 });
+      setArkieMood("cool");
+      playSound("chest");
+    }
+    prevAchievementsRef.current = unlockedAchievements;
+  }, [unlockedAchievements.join("|"), currentUserId]);
+
+  /* ── Konami Code (фича 8) ── */
+  const konamiSequence = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+  const konamiIndexRef = useRef(0);
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT")) return;
+      const expected = konamiSequence[konamiIndexRef.current];
+      const pressed = e.key.toLowerCase();
+      if (pressed === expected || e.key === expected) {
+        konamiIndexRef.current++;
+        if (konamiIndexRef.current === konamiSequence.length) {
+          konamiIndexRef.current = 0;
+          if (currentUserId) {
+            const alreadyUnlocked = unlockedAchievements.includes("konami_master");
+            if (!alreadyUnlocked) {
+              updateUser((u) => ({
+                ...u,
+                coreCoins: u.coreCoins + 100,
+                manualAchievements: [...(u.manualAchievements || []), "konami_master"],
+              }));
+              pushToast({ kind: "success", title: "🎮 Секретный код Konami!", text: "+100 CoreCoins и достижение «Знаток Konami»", ttl: 8000 });
+              setArkieMood("cool");
+              playSound("chest");
+            } else {
+              updateUser((u) => ({ ...u, coreCoins: u.coreCoins + 100 }));
+              pushToast({ kind: "info", title: "🎮 Konami Code", text: "Уже получал! Но вот бонус: +100 🪙" });
+              playSound("coin");
+            }
+          } else {
+            pushToast({ kind: "info", title: "🎮 Konami Code", text: "Войди в аккаунт, чтобы получить награду" });
+          }
+        }
+      } else {
+        konamiIndexRef.current = 0;
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [currentUserId, unlockedAchievements]);
+
+  /* ── Звуки окружения (фича 15) ── */
+  useEffect(() => {
+    if (!ambientSoundEnabled) {
+      if (ambientAudioRef.current) {
+        ambientAudioRef.current.pause();
+        ambientAudioRef.current = null;
+      }
+      return;
+    }
+    // Заглушка: в будущем здесь будут реальные audio-файлы
+    // const sound = settings.snowEnabled ? AMBIENT_SOUNDS.wind : settings.sakuraEnabled ? AMBIENT_SOUNDS.birds : null;
+  }, [settings.snowEnabled, settings.sakuraEnabled, ambientSoundEnabled]);
+
+  /* ── Рамки (фича 13) ── */
+  function buyFrame(id: string, price: number): { ok: boolean; error?: string } {
+    if (!currentUser) return { ok: false, error: "Войди в аккаунт" };
+    const f = frames.find((x) => x.id === id);
+    if (!f) return { ok: false, error: "Рамка не найдена" };
+    if (currentUser.frames?.includes(id)) return { ok: false, error: "Уже куплена" };
+    if (currentUser.coreCoins < price) return { ok: false, error: `Не хватает ${price - currentUser.coreCoins} 🪙` };
+    updateUser((u) => ({ ...u, coreCoins: u.coreCoins - price, frames: [...(u.frames || []), id] }));
+    setArkieMood("stars");
+    pushToast({ kind: "success", title: `🖼️ Куплена: ${f.name}`, text: "Теперь в коллекции рамок" });
+    playSound("chest");
+    return { ok: true };
+  }
+  function setEquippedFrame(id: string | null) {
+    updateUser((u) => ({ ...u, equippedFrame: id }));
+    playSound("click");
+  }
+  function setTitle(text: string | null) {
+    updateUser((u) => ({ ...u, title: text }));
+    playSound("click");
+  }
+
+  /* ── Присутствие ── */
+  const presenceStatus: UserPresenceStatus = playing.length > 0 ? "playing" : "online";
+
+  /* ── Загрузка данных ── */
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const res = await fetch("/api/sync");
+        if (res.ok) {
+          const { data } = await res.json();
+          if (data.corearcade_games) setGames(data.corearcade_games);
+          if (data.corearcade_reviews) setReviews(data.corearcade_reviews);
+          if (data.corearcade_ideas) setIdeas(data.corearcade_ideas);
+          if (data.corearcade_bundles) setBundles(data.corearcade_bundles);
+          if (data.corearcade_news) setNews(data.corearcade_news);
+          if (data.corearcade_tickets) setTickets(data.corearcade_tickets);
+          if (data.corearcade_emailjs) setEmailjs(data.corearcade_emailjs);
+          if (data.corearcade_costumes) setCostumes(data.corearcade_costumes);
+          if (data.corearcade_backgrounds) setBackgrounds(data.corearcade_backgrounds);
+          if (data.corearcade_stickers) setStickers(data.corearcade_stickers);
+        }
+      } catch { /* ignore */ }
+      const savedUserId = localStorage.getItem("corearcade_current_user_id");
+      const savedSettings = localStorage.getItem("corearcade_settings");
+      if (savedSettings) {
+        try { setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) }); } catch { /* ignore */ }
+      }
+      if (savedUserId) {
+        const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
+        const user = users.find((u) => u.id === savedUserId);
+        if (user) { setCurrentUser(migrateUser(user)); setCurrentUserId(user.id); }
+      }
+      setReady(true);
     };
-    setTickets((prev) => [ticket, ...prev]);
-    playSound("success");
-    pushToast({ kind: "success", title: "Обращение отправлено", text: "Ваше сообщение передано в службу поддержки CoreArcade." });
-    return { ok: true };
-  }
+    load();
+  }, []);
 
-  function replyTicket(id: string, reply: string) {
-    setTickets((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, reply: reply.trim(), status: "resolved" } : t)),
-    );
-    pushToast({ kind: "success", title: "Ответ сохранён", text: "Обращение отмечено как решённое." });
-  }
+  /* ── Горячие клавиши ── */
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key === "k") {
+        e.preventDefault();
+        setSearchOpen(true);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setSearchOpen]);
 
-  function toggleTicketStatus(id: string) {
-    setTickets((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, status: t.status === "open" ? "resolved" : "open" } : t)),
-    );
-  }
-
-  function deleteTicket(id: string) {
-    setTickets((prev) => prev.filter((t) => t.id !== id));
-  }
-
-  function saveBundle(name: string, gameIds: string[]): Result {
-    if (!name.trim()) return { ok: false, error: "Введите название набора." };
-    if (gameIds.length < 2) return { ok: false, error: "Выберите минимум две игры." };
-    setBundles((prev) => [{ id: uid(), name: name.trim(), gameIds, createdAt: Date.now() }, ...prev]);
-    playSound("success");
-    pushToast({ kind: "success", title: "Набор создан", text: name.trim() });
-    return { ok: true };
-  }
-
-  function deleteBundle(id: string) {
-    setBundles((prev) => prev.filter((b) => b.id !== id));
-  }
-
+  /* ── Значение контекста ── */
   const value: Store = {
-    ready,
-    games,
-    users,
-    currentUser,
-    reviews,
-    ideas,
-    bundles,
-    tickets,
-    emailjs,
-    isAdmin,
-    adminToken,
-    playing,
-    toasts,
-    unlockedAchievements,
-    view,
-    setView,
-    selectedGameId,
-    openGame: setSelectedGameId,
-    authMode,
-    setAuthMode,
-    profileOpen,
-    setProfileOpen,
-    formGame,
-    setFormGame,
-    emailSettingsOpen,
-    setEmailSettingsOpen,
-    adminLoginOpen,
-    setAdminLoginOpen,
-    supportOpen,
-    setSupportOpen,
-    cart,
-    cartOpen,
-    setCartOpen,
-    lastReceipt,
-    clearReceipt,
-    addToCart,
-    removeFromCart,
-    clearCart,
-    checkoutCart,
-    settings,
-    updateSettings,
-    settingsOpen,
-    setSettingsOpen,
-    searchOpen,
-    setSearchOpen,
-    newsOpen,
-    setNewsOpen,
-    news: PLATFORM_NEWS,
-    unreadNewsCount,
-    markNewsRead,
-    presenceStatus,
-    arkieJoke: ARKIE_JOKES[jokeIndex] || ARKIE_JOKES[0],
-    nextArkieJoke,
-    playSound,
-    pushToast,
-    dismissToast,
-    saveGame,
-    deleteGame,
-    startRegistration,
-    resendCode,
-    verifyRegistration,
-    login,
-    logout,
-    adminLogin,
-    adminLogout,
-    saveEmailjs,
-    startPlay,
-    stopPlay,
-    addToLibrary,
-    removeFromLibrary,
-    resetProgress,
-    secondsPlayed,
-    getRating,
-    addReview,
-    deleteReview,
-    addIdea,
-    deleteIdea,
-    sendTicket,
-    replyTicket,
-    toggleTicketStatus,
-    deleteTicket,
-    saveBundle,
-    deleteBundle,
+    ready, view, currentUser, currentUserId, games, reviews, ideas, bundles, news, tickets, cart, lastReceipt, settings, emailjs, playing,
+    authMode, profileOpen, adminLoginOpen, emailSettingsOpen, supportOpen, formGame, cartOpen, settingsOpen, searchOpen, newsOpen,
+    isAdmin, adminToken, arkieJoke, costumes, backgrounds, stickers,
+    adventOpen, wardrobeOpen, menuDecorOpen, framesOpen,
+    arkieMood, ambientSoundEnabled, frames, unreadNewsCount,
+    setView, openGame: (id) => { if (id) setPlaying([{ gameId: id, since: Date.now() }]); else setPlaying([]); },
+    setAuthMode, setProfileOpen, setAdminLoginOpen, setEmailSettingsOpen, setSupportOpen, setFormGame, setCartOpen, setSettingsOpen, setSearchOpen, setNewsOpen,
+    setAdventOpen, setWardrobeOpen, setMenuDecorOpen, setFramesOpen, setArkieMood, setAmbientSoundEnabled,
+    login, startRegistration, verifyRegistration, resendCode, logout, adminLogin, adminLogout,
+    updateUser, saveGame, deleteGame, addToCart, removeFromCart, clearCart, checkoutCart,
+    addReview, addIdea, sendTicket, updateSettings, saveEmailjs, openAdventDay,
+    saveCostume, deleteCostume, buyCostume, equipCostume,
+    saveBackground, deleteBackground, buyBackground, equipBackground,
+    saveSticker, deleteSticker, buySticker, placeSticker, moveSticker, removeSticker,
+    addNews, deleteNews, markNewsRead, unlockedAchievements, playSound, toasts, pushToast, dismissToast, clearReceipt,
+    presenceStatus, nextArkieJoke,
+    buyFrame, setEquippedFrame, setTitle,
   };
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
+}
+
+const StoreContext = createContext<Store | null>(null);
+export function useStore(): Store {
+  const ctx = useContext(StoreContext);
+  if (!ctx) throw new Error("useStore must be used within StoreProvider");
+  return ctx;
 }

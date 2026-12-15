@@ -1,166 +1,212 @@
 "use client";
-
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@/lib/store";
-import { ArcadeButton } from "./ui";
-
-interface Orb {
-  x: number;
-  y: number;
-  r: number;
-  vx: number;
-  vy: number;
-  hue: number;
-  phase: number;
-}
 
 export default function Hero() {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const { games, setView, settings, playSound } = useStore();
+  const {
+    news,
+    setNewsOpen,
+    markNewsRead,
+    settings,
+    playSound,
+    currentUser,
+  } = useStore();
   const isEn = settings?.language === "en";
 
+  const [idx, setIdx] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const list = news;
+  const count = list.length;
+
   useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (idx >= count) setIdx(0);
+  }, [count, idx]);
 
-    let w = 0;
-    let h = 0;
-    let raf = 0;
-    let orbs: Orb[] = [];
-    const palette = [200, 210, 38, 225, 45, 195];
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = rect.width;
-      h = rect.height;
-      canvas.width = w * dpr;
-      canvas.height = h * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.max(10, Math.round(w / 90));
-      orbs = Array.from({ length: n }, (_, i) => ({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: 14 + Math.random() * 50,
-        vx: (Math.random() - 0.5) * 0.7,
-        vy: (Math.random() - 0.5) * 0.7,
-        hue: palette[i % palette.length],
-        phase: Math.random() * Math.PI * 2,
-      }));
-    };
-
-    const stars = Array.from({ length: 70 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      s: Math.random() * 1.4 + 0.3,
-      p: Math.random() * 6,
-    }));
-
-    const draw = (t: number) => {
-      ctx.clearRect(0, 0, w, h);
-      const bg = ctx.createLinearGradient(0, 0, w, h);
-      bg.addColorStop(0, "#0b132b");
-      bg.addColorStop(0.55, "#16204a");
-      bg.addColorStop(1, "#0a0f22");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, w, h);
-
-      for (const s of stars) {
-        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 900 + s.p));
-        ctx.fillStyle = "#cfe6ff";
-        ctx.fillRect(s.x * w, s.y * h, s.s, s.s);
-      }
-      ctx.globalAlpha = 1;
-
-      for (const o of orbs) {
-        o.x += o.vx;
-        o.y += o.vy + Math.sin(t / 1200 + o.phase) * 0.25;
-        if (o.x < -o.r) o.x = w + o.r;
-        if (o.x > w + o.r) o.x = -o.r;
-        if (o.y < -o.r) o.y = h + o.r;
-        if (o.y > h + o.r) o.y = -o.r;
-
-        const g = ctx.createRadialGradient(o.x - o.r * 0.3, o.y - o.r * 0.3, o.r * 0.1, o.x, o.y, o.r);
-        g.addColorStop(0, `hsla(${o.hue}, 100%, 85%, 0.95)`);
-        g.addColorStop(0.5, `hsla(${o.hue}, 95%, 55%, 0.55)`);
-        g.addColorStop(1, `hsla(${o.hue}, 95%, 45%, 0)`);
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      for (let i = 0; i < orbs.length; i++) {
-        for (let j = i + 1; j < orbs.length; j++) {
-          const dx = orbs[i].x - orbs[j].x;
-          const dy = orbs[i].y - orbs[j].y;
-          const d = Math.hypot(dx, dy);
-          if (d < 160) {
-            ctx.strokeStyle = `rgba(120,190,255,${0.18 * (1 - d / 160)})`;
-            ctx.lineWidth = 1;
-            ctx.beginPath();
-            ctx.moveTo(orbs[i].x, orbs[i].y);
-            ctx.lineTo(orbs[j].x, orbs[j].y);
-            ctx.stroke();
-          }
-        }
-      }
-      raf = requestAnimationFrame(draw);
-    };
-
-    resize();
-    raf = requestAnimationFrame(draw);
-    window.addEventListener("resize", resize);
+  useEffect(() => {
+    if (!count || paused) return;
+    timerRef.current = setInterval(() => {
+      setIdx((prev) => (prev + 1) % count);
+    }, 8000);
     return () => {
-      cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
+      if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, []);
+  }, [count, paused]);
+
+  function go(dir: number) {
+    if (!count) return;
+    playSound("click");
+    setIdx((prev) => (prev + dir + count) % count);
+  }
+
+  const item = list[idx];
+
+  /* ── заглушка, если новостей нет ── */
+  if (!item) {
+    return (
+      <section className="border-b border-white/10 px-3 py-10 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-col items-center gap-4 rounded-3xl border border-white/10 bg-[#1c2541]/60 px-6 py-12 text-center">
+          <h2 className="text-xl font-extrabold text-white sm:text-2xl">
+            {isEn ? "No news yet" : "Новостей пока нет"}
+          </h2>
+          <p className="max-w-md text-sm text-slate-400">
+            {isEn
+              ? "Arkie is preparing the first announcements. Stay tuned!"
+              : "Арки готовит первые анонсы. Загляни позже!"}
+          </p>
+        </div>
+      </section>
+    );
+  }
+
+  const imgUrl = "imageUrl" in item ? (item as { imageUrl?: string }).imageUrl : undefined;
+  const prev = list[(idx - 1 + count) % count];
+  const next = list[(idx + 1) % count];
 
   return (
-    <section className="relative isolate overflow-hidden border-b border-white/10">
-      <canvas ref={ref} className="absolute inset-0 -z-10 h-full w-full" />
-      <div className="absolute inset-0 -z-10 bg-gradient-to-t from-night via-transparent to-night/30" />
-      <div className="mx-auto flex min-h-[320px] max-w-7xl flex-col items-start justify-center px-4 py-12 sm:px-6 md:min-h-[400px] md:py-16">
-        <span className="fade-up mb-4 inline-flex items-center gap-2 rounded-full border border-sky/30 bg-sky/10 px-3 py-1 text-xs font-semibold uppercase tracking-widest text-sky">
-          ⚡ {isEn ? "CoreArcade Launcher v3.0 • Next-Gen Store" : "CoreArcade v3.0 • Игровая платформа нового поколения"}
-        </span>
-
-        <h1 className="fade-up max-w-3xl text-3xl font-black leading-[1.08] text-white drop-shadow-[0_4px_30px_rgba(63,182,255,0.4)] sm:text-5xl md:text-6xl">
-          <span className="bg-gradient-to-r from-sky via-white to-amber bg-clip-text text-transparent">CoreArcade</span>{" "}
-          {isEn ? "— Play, Collect & Explore!" : "— Играй, собирай и открывай миры!"}
-        </h1>
-
-        <p className="fade-up mt-4 max-w-xl text-sm text-slate-300 sm:mt-5 sm:text-lg">
-          {isEn
-            ? "Indie hits, arcade action, adventures and exclusive browser & desktop games in one modern launcher."
-            : "Инди-хиты, аркадный экшен, приключения и эксклюзивные игры разных жанров в одном современном лаунчере."}
-        </p>
-
-        <div className="fade-up mt-6 flex flex-wrap gap-3 sm:mt-7">
-          <ArcadeButton
-            variant="primary"
-            sound="laser"
-            onClick={() => document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" })}
-          >
-            🎮 {isEn ? "Browse Store" : "Открыть витрину"} {games.length > 0 && `(${games.length})`}
-          </ArcadeButton>
-
-          <ArcadeButton
-            variant="ghost"
-            sound="click"
+    <section className="relative border-b border-white/10 px-3 py-5 sm:px-6 sm:py-7">
+      <div className="mx-auto max-w-7xl">
+        {/* ── Заголовок панели ── */}
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-extrabold uppercase tracking-wider text-white sm:text-lg">
+            <span className="text-amber">📰</span>
+            {isEn ? "News & Updates" : "Новости платформы"}
+            {count > 1 && (
+              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-bold text-slate-300">
+                {idx + 1} / {count}
+              </span>
+            )}
+          </h2>
+          <button
+            type="button"
             onClick={() => {
               playSound("click");
-              setView("library");
+              markNewsRead();
+              setNewsOpen(true);
             }}
+            className="pixel-btn rounded-lg border border-sky/40 bg-sky/15 px-3 py-1.5 text-xs font-bold text-sky transition hover:bg-sky/25"
           >
-            📚 {isEn ? "My Library" : "Моя библиотека"}
-          </ArcadeButton>
+            {isEn ? "All news →" : "Все новости →"}
+          </button>
+        </div>
+
+        {/* ── Карусель: стрелки СНАРУЖИ карточки ── */}
+        <div
+          className="relative"
+          onMouseEnter={() => setPaused(true)}
+          onMouseLeave={() => setPaused(false)}
+        >
+          {/* левая стрелка — вынесена за пределы карточки */}
+          {count > 1 && (
+            <button
+              type="button"
+              onClick={() => go(-1)}
+              aria-label="Предыдущая новость"
+              className="absolute left-0 top-1/2 z-20 grid h-11 w-11 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#0b132b]/90 text-lg font-black text-white shadow-xl backdrop-blur-sm transition hover:border-sky hover:bg-sky/30 hover:text-sky sm:h-12 sm:w-12 sm:text-xl"
+              title={prev.title}
+            >
+              ←
+            </button>
+          )}
+
+          {/* правая стрелка — вынесена за пределы карточки */}
+          {count > 1 && (
+            <button
+              type="button"
+              onClick={() => go(1)}
+              aria-label="Следующая новость"
+              className="absolute right-0 top-1/2 z-20 grid h-11 w-11 translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#0b132b]/90 text-lg font-black text-white shadow-xl backdrop-blur-sm transition hover:border-sky hover:bg-sky/30 hover:text-sky sm:h-12 sm:w-12 sm:text-xl"
+              title={next.title}
+            >
+              →
+            </button>
+          )}
+
+          {/* ── Активная карточка: картинка = фон ── */}
+          <div
+            key={item.id}
+            className="fade-up relative overflow-hidden rounded-3xl border border-sky/25"
+            style={{ minHeight: "300px" }}
+          >
+            {/* фон-картинка на всю карточку */}
+            {imgUrl ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imgUrl}
+                  alt=""
+                  className="absolute inset-0 h-full w-full object-cover"
+                />
+                {/* затемняющий градиент для читаемости текста */}
+                <div className="absolute inset-0 bg-gradient-to-r from-[#0b132b]/95 via-[#0b132b]/70 to-[#0b132b]/40" />
+              </>
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-br from-[#1c2541] via-[#16203c] to-[#0b132b]" />
+            )}
+
+            {/* декоративные свечения */}
+            <div className="pointer-events-none absolute -left-10 -top-10 h-40 w-40 rounded-full bg-sky/15 blur-3xl" />
+            <div className="pointer-events-none absolute -bottom-10 right-1/3 h-40 w-40 rounded-full bg-amber/10 blur-3xl" />
+
+            {/* контент поверх фона */}
+            <div className="relative p-6 sm:p-8 md:p-10">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="rounded-full border border-amber/40 bg-amber/15 px-3 py-1 text-xs font-black uppercase tracking-wider text-amber">
+                  {item.badge}
+                </span>
+                <span className="text-xs font-semibold text-slate-300">{item.date}</span>
+              </div>
+              <h3 className="mt-3 text-2xl font-black leading-tight text-white sm:text-3xl md:text-4xl drop-shadow-lg">
+                {item.title}
+              </h3>
+              <p className="mt-3 line-clamp-3 max-w-2xl text-sm leading-relaxed text-slate-200 sm:text-base drop-shadow">
+                {item.text}
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound("coin");
+                    markNewsRead();
+                    setNewsOpen(true);
+                  }}
+                  className="pixel-btn rounded-xl bg-gradient-to-r from-sky to-cyan-400 px-5 py-2.5 text-sm font-black text-[#0b132b] shadow-[0_0_20px_rgba(56,189,248,0.3)] transition hover:brightness-110"
+                >
+                  {isEn ? "Read more →" : "Читать далее →"}
+                </button>
+                {count > 1 && (
+                  <span className="text-xs text-slate-400">
+                    {isEn ? "or use ← → keys" : "или клавиши ← →"}
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* индикаторы-точки */}
+            {count > 1 && (
+              <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
+                {list.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => {
+                      playSound("click");
+                      setIdx(i);
+                    }}
+                    aria-label={`Новость ${i + 1}`}
+                    className={`h-1.5 rounded-full transition-all ${
+                      i === idx
+                        ? "w-6 bg-sky shadow-[0_0_8px_#38bdf8]"
+                        : "w-1.5 bg-white/25 hover:bg-white/50"
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>
   );
 }
-

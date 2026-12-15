@@ -1,5 +1,4 @@
 @import "tailwindcss";
-
 @theme {
   --color-night: #0b132b;
   --color-navy: #1c2541;
@@ -55,7 +54,6 @@ body::before {
   box-shadow: 3px 3px 0px rgba(63, 182, 255, 0.8) !important;
   outline: 2px solid rgba(63, 182, 255, 0.55);
 }
-
 .pixel-btn:active:not(:disabled),
 .btn:active:not(:disabled) {
   transform: translate(2px, 2px) !important;
@@ -75,30 +73,25 @@ body::before {
   cursor: pointer;
   white-space: nowrap;
 }
-
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-
 .btn-primary {
   background: linear-gradient(135deg, #3fb6ff, #2b7fff);
   color: #04101f;
   box-shadow: 0 6px 20px rgba(63, 182, 255, 0.3);
 }
-
 .btn-amber {
   background: linear-gradient(135deg, #ffc94d, #ff9f1a);
   color: #1d1200;
   box-shadow: 0 6px 20px rgba(255, 182, 39, 0.28);
 }
-
 .btn-ghost {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #e6edf7;
 }
-
 .btn-danger {
   background: rgba(255, 80, 90, 0.14);
   border: 1px solid rgba(255, 90, 100, 0.4);
@@ -149,3 +142,38 @@ body::before {
 
 @keyframes spin { to { transform: rotate(360deg); } }
 .spin { animation: spin 0.9s linear infinite; }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   v4.0 — ЗИМНИЙ ФЕСТИВАЛЬ: падающий снег
+   ══════════════════════════════════════════════════════════════════════════ */
+@keyframes snowfall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.9;
+  }
+  50% {
+    transform: translate3d(24px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-18px, 110vh, 0) rotate(360deg);
+    opacity: 0;
+  }
+}
+
+.snowflake {
+  position: fixed;
+  top: -5vh;
+  left: var(--x, 50%);
+  color: #ffffff;
+  text-shadow: 0 0 6px rgba(200, 220, 255, 0.75);
+  pointer-events: none;
+  user-select: none;
+  z-index: 35;
+  font-size: var(--size, 14px);
+  opacity: 0;
+  animation: snowfall var(--duration, 12s) linear var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}

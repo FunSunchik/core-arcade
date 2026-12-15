@@ -11,6 +11,22 @@ const PUBLIC_KEYS = new Set([
   "corearcade_bundles",
   "corearcade_emailjs",
   "corearcade_tickets",
+  // v4.0 — каталоги товаров и новости (управляются через админку)
+  "corearcade_costumes",
+  "corearcade_backgrounds",
+  "corearcade_stickers",
+  "corearcade_news",
+]);
+
+// Ключи, изменение которых требует админ-токен
+const ADMIN_KEYS = new Set([
+  "corearcade_games",
+  "corearcade_bundles",
+  "corearcade_emailjs",
+  "corearcade_costumes",
+  "corearcade_backgrounds",
+  "corearcade_stickers",
+  "corearcade_news",
 ]);
 
 export async function GET() {
@@ -37,7 +53,7 @@ export async function POST(req: Request) {
     if (!PUBLIC_KEYS.has(key)) {
       return NextResponse.json({ ok: false, error: "Invalid key" }, { status: 400 });
     }
-    if (key === "corearcade_games" || key === "corearcade_bundles" || key === "corearcade_emailjs") {
+    if (ADMIN_KEYS.has(key)) {
       const expected = Buffer.from(process.env.ADMIN_PASSWORD || "CoreAdmin#2026!").toString("base64");
       const token = req.headers.get("x-admin-token") || "";
       if (token !== expected) {

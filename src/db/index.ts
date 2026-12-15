@@ -1,24 +1,43 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
+// src/db/index.ts
+import { neon } from "@neondatabase/serverless";
+import { drizzle } from "drizzle-orm/neon-http";
+import * as schema from "./schema";
 
-const databaseUrl = process.env.DATABASE_URL;
+type DbClient = ReturnType<typeof drizzle<typeof schema>>;
 
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is required");
-}
-
-const globalForDb = globalThis as typeof globalThis & {
-  __arenaNextJsPostgresqlPool?: Pool;
+const globalForDb = globalThis as unknown as {
+  db?: DbClient;
 };
 
-export const pool =
-  globalForDb.__arenaNextJsPostgresqlPool ??
-  new Pool({
-    connectionString: databaseUrl,
-  });
+function createDb(): DbClient {
+  const url = process.env.DATABASE_URL;
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.__arenaNextJsPostgresqlPool = pool;
+  // 🟢 Локальный режим без Postgres — возвращаем Proxy-заглушку
+  if (!url) {
+    return new Proxy({} as DbClient, {
+      get(_target, prop: string) {
+        // Возвращаем функцию, которая всегда возвращает пустой массив или ничего
+        if (prop === "select" || prop === "insert" || prop === "update" || prop === "delete") {
+          return () => ({
+            from: () => ({ where: () => Promise.resolve([]) }),
+            values: () => Promise.resolve([]),
+            set: () => ({ where: () => Promise.resolve([]) }),
+          });
+        }
+        if (prop === "execute") {
+          return () => Promise.resolve([]);
+        }
+        return undefined;
+      },
+    });
+  }
+
+  const sql = neon(url);
+  return drizzle(sql, { schema });
 }
 
-export const db = drizzle(pool);
+export const db: DbClient = globalForDb.db ?? createDb();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForDb.db = db;
+}
