@@ -1,9 +1,5 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,   // ← вот это
-  },
-};
+const nextConfig: NextConfig = {};
 
 export default nextConfig;

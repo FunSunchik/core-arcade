@@ -3,8 +3,6 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { kvStore } from "@/db/schema";
 
-export const dynamic = "force-dynamic";
-
 const PUBLIC_KEYS = new Set([
   "corearcade_games",
   "corearcade_users",
