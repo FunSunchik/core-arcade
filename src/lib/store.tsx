@@ -667,40 +667,39 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   /* ── Присутствие ── */
   const presenceStatus: UserPresenceStatus = playing.length > 0 ? "playing" : "online";
 
-  /* ── Загрузка данных ── */
-  useEffect(() => {
-    const load = async () => {
-      try {
-        const res = await fetch("/api/sync");
-        if (res.ok) {
-          const { data } = await res.json();
-          if (data.corearcade_games) setGames(data.corearcade_games);
-          if (data.corearcade_reviews) setReviews(data.corearcade_reviews);
-          if (data.corearcade_ideas) setIdeas(data.corearcade_ideas);
-          if (data.corearcade_bundles) setBundles(data.corearcade_bundles);
-          if (data.corearcade_news) setNews(data.corearcade_news);
-          if (data.corearcade_tickets) setTickets(data.corearcade_tickets);
-          if (data.corearcade_emailjs) setEmailjs(data.corearcade_emailjs);
-          if (data.corearcade_costumes) setCostumes(data.corearcade_costumes);
-          if (data.corearcade_backgrounds) setBackgrounds(data.corearcade_backgrounds);
-          if (data.corearcade_stickers) setStickers(data.corearcade_stickers);
-        }
-      } catch { /* ignore */ }
-      const savedUserId = localStorage.getItem("corearcade_current_user_id");
-      const savedSettings = localStorage.getItem("corearcade_settings");
-      if (savedSettings) {
-        try { setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) }); } catch { /* ignore */ }
+ /* ── Загрузка данных ── */
+useEffect(() => {
+  const load = async () => {
+    try {
+      const res = await fetch("/api/sync");
+      if (res.ok) {
+        const { data } = await res.json();
+        if (data.corearcade_games && Array.isArray(data.corearcade_games)) setGames(data.corearcade_games);
+        if (data.corearcade_reviews && Array.isArray(data.corearcade_reviews)) setReviews(data.corearcade_reviews);
+        if (data.corearcade_ideas && Array.isArray(data.corearcade_ideas)) setIdeas(data.corearcade_ideas);
+        if (data.corearcade_bundles && Array.isArray(data.corearcade_bundles)) setBundles(data.corearcade_bundles);
+        if (data.corearcade_news && Array.isArray(data.corearcade_news)) setNews(data.corearcade_news);
+        if (data.corearcade_tickets && Array.isArray(data.corearcade_tickets)) setTickets(data.corearcade_tickets);
+        if (data.corearcade_emailjs && typeof data.corearcade_emailjs === "object") setEmailjs(data.corearcade_emailjs);
+        if (data.corearcade_costumes && Array.isArray(data.corearcade_costumes)) setCostumes(data.corearcade_costumes);
+        if (data.corearcade_backgrounds && Array.isArray(data.corearcade_backgrounds)) setBackgrounds(data.corearcade_backgrounds);
+        if (data.corearcade_stickers && Array.isArray(data.corearcade_stickers)) setStickers(data.corearcade_stickers);
       }
-      if (savedUserId) {
-        const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
-        const user = users.find((u) => u.id === savedUserId);
-        if (user) { setCurrentUser(migrateUser(user)); setCurrentUserId(user.id); }
-      }
-      setReady(true);
-    };
-    load();
-  }, []);
-
+    } catch { /* ignore */ }
+    const savedUserId = localStorage.getItem("corearcade_current_user_id");
+    const savedSettings = localStorage.getItem("corearcade_settings");
+    if (savedSettings) {
+      try { setSettings({ ...DEFAULT_SETTINGS, ...JSON.parse(savedSettings) }); } catch { /* ignore */ }
+    }
+    if (savedUserId) {
+      const users: User[] = JSON.parse(localStorage.getItem("corearcade_users") || "[]");
+      const user = users.find((u) => u.id === savedUserId);
+      if (user) { setCurrentUser(migrateUser(user)); setCurrentUserId(user.id); }
+    }
+    setReady(true);
+  };
+  load();
+}, []);
   /* ── Горячие клавиши ── */
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
