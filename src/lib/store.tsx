@@ -235,7 +235,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   async function adminLogin(username: string, password: string): Promise<boolean> {
     if ((username === "admin" && password === "2010") || password === (process.env.NEXT_PUBLIC_ADMIN_PASSWORD || "")) {
-      setIsAdmin(true); setAdminToken(btoa(`${username}:${password}`));
+      setIsAdmin(true); setAdminToken(btoa(password));
       pushToast({ kind: "success", title: "🔐 Режим администратора", text: "Доступ разрешён" });
       playSound("chest");
       return true;
